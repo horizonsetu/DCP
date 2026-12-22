@@ -1,0 +1,323 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
+import 'package:dryclean_pe_customer/app/modules/shop/checkout_viewmodel.dart';
+import 'package:dryclean_pe_customer/app/modules/home/home_viewmodel.dart';
+import 'package:dryclean_pe_customer/main.dart';
+
+void main() {
+  setUp(() {
+    // No stored token → splash routes to login.
+    FlutterSecureStorage.setMockInitialValues({});
+    // connectivity_plus: report wifi.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+      (call) async => ['wifi'],
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
+      (call) async => null,
+    );
+  });
+
+  testWidgets('Login → OTP → Home → shop → checkout → order flow',
+      (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532); // phone size
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    // Widget tests draw text with square test glyphs (wider than Poppins),
+    // so a few rows overflow here but not on a device. Ignore only those.
+    final originalOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('RenderFlex overflowed')) return;
+      originalOnError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = originalOnError);
+
+    // flutter_modular resolves routes asynchronously: give it a real tick.
+    Future<void> settle() async {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+    }
+
+    // Scroll into view (above the bottom action bar), tap, wait for navigation.
+    Future<void> tapText(String text) async {
+      final finder = find.text(text).first;
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await settle();
+    }
+
+    // Splash → no stored token → login (via flutter_modular).
+    await tester.pumpWidget(const DryCleanPeApp());
+    // Let the splash finish its async start-up (storage read + modular navigate).
+    for (var i = 0; i < 5 && find.text('Get OTP').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Get OTP'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '9898909090');
+    await tester.pump();
+    await tester.tap(find.text('Get OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the 6-digit code'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump();
+    await tester.tap(find.text('Verify & continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shree Dry Cleaners'), findsOneWidget);
+
+    // "What do you want cleaned?" → category module (Sarees).
+    await tapText('Sarees');
+    expect(find.text('Shops near Okhla Vihar'), findsOneWidget);
+    expect(find.text('3 shops clean sarees '), findsOneWidget);
+    expect(find.text('Sorted by Recommended. Prices are per saree.'),
+        findsOneWidget);
+    expect(find.text('Saree from ₹150'), findsNWidgets(3));
+    // Switch category on the same page.
+    await tapText('Shirts');
+    expect(find.text('Shirt from ₹60'), findsNWidgets(3));
+    // Back to Home.
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await settle();
+    expect(find.text('Shops near Okhla Vihar'), findsNothing);
+
+    // "View all" → every category → open one (Curtains) → back.
+    expect(find.text('Curtains'), findsNothing); // Home shows 5
+    expect(find.byType(TextField), findsNothing); // no search on Home
+    await tapText('View all');
+    expect(find.text('9 categories'), findsOneWidget);
+    expect(find.text('From \u20B960'), findsOneWidget); // Shirts
+    expect(find.byType(TextField), findsOneWidget); // search lives here
+    await tester.enterText(find.byType(TextField), 'silk');
+    await settle();
+    expect(find.text('Sarees'), findsOneWidget); // via "Saree (silk …)"
+    expect(find.text('Shirts'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'xyz');
+    await settle();
+    expect(find.textContaining('No match for'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear'));
+    await settle();
+    await tapText('Curtains');
+    expect(find.text('Shops near Okhla Vihar'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await settle();
+    expect(find.text('9 categories'), findsOneWidget);
+    await tester.pageBack();
+    await settle();
+    expect(find.text('9 categories'), findsNothing);
+
+    // Home filters: quick chips, Sort sheet, Filters sheet.
+    expect(find.text('3 dry cleaners near you '), findsOneWidget);
+    await tapText('Express');
+    expect(find.text('2 dry cleaners near you '), findsOneWidget);
+    await tapText('Express');
+    expect(find.text('Sort'), findsNothing); // no Sort chip
+    expect(find.text('Nearest'), findsNothing); // no Nearest chip
+    await tapText('Filters');
+    await tapText('Within 2 km');
+    expect(find.text('Show 1 shop'), findsOneWidget);
+    await tapText('Show 1 shop');
+    expect(find.text('1 dry cleaner near you '), findsOneWidget);
+    await tapText('Filters');
+    await tapText('Clear all');
+    await tapText('Show 3 shops');
+    expect(find.text('3 dry cleaners near you '), findsOneWidget);
+    // Cloth type: "See all" → search + multi-select → back in Filters.
+    await tapText('Filters');
+    expect(find.text('+3 more'), findsOneWidget); // 6 shown of 9
+    await tapText('See all (9)');
+    expect(find.text('Search cloth type'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'cur');
+    await settle();
+    expect(find.text('Kurtas'), findsNothing);
+    await tapText('Curtains');
+    await tester.enterText(find.byType(TextField), '');
+    await settle();
+    await tapText('Kurtas');
+    await tapText('Done \u00B7 2 selected');
+    expect(find.text('Search cloth type'), findsNothing);
+    expect(find.text('Curtains'), findsOneWidget); // picked → shown as pill
+    expect(find.text('+3 more'), findsOneWidget); // 2 picked + 4 others shown
+    await tapText('Clear all');
+    await tapText('Close');
+
+    // home module → shop module: open a shop, add a shirt.
+    await tapText('Shree Dry Cleaners');
+    expect(find.text('Choose pickup'), findsNothing);
+    // ADD opens the "add cloth" sheet; every part starts on "Don't know",
+    // so Add item works straight away.
+    await tapText('ADD');
+    expect(find.text('Add item · ₹60'), findsOneWidget);
+    final addItem = find.ancestor(
+        of: find.text('Add item · ₹60'),
+        matching: find.byWidgetPredicate((w) => w is FilledButton));
+    expect(tester.widget<FilledButton>(addItem).onPressed, isNotNull);
+    expect(
+        find.textContaining('The pickup rider checks every cloth at pickup.',
+            findRichText: true),
+        findsOneWidget);
+    // Photo "Add" (bottom of the sheet) → popup with Camera / Gallery.
+    await tester.scrollUntilVisible(find.text('Add'), 200,
+        scrollable: find.byType(Scrollable).last);
+    await tapText('Add');
+    expect(find.text('Add a photo'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Gallery'), findsOneWidget);
+    await tapText('Cancel');
+    expect(find.text('Add a photo'), findsNothing);
+
+    await tapText('Add item · ₹60');
+    expect(find.text('Add item · ₹60'), findsNothing);
+    expect(find.text('Choose pickup'), findsOneWidget);
+    expect(find.text('1 item added · ₹60'), findsOneWidget);
+
+    // shop → checkout → orders module (request sent).
+    await tapText('Choose pickup');
+    expect(find.text('Send request'), findsOneWidget);
+    expect(find.text('Free by Porter'), findsNothing);
+    expect(find.text('Pickup date'), findsOneWidget);
+    expect(find.text('7\u20138 PM'), findsOneWidget);
+
+    // "Now" hides the slots (only during 10 AM – 8 PM).
+    final h = DateTime.now().hour;
+    if (h >= 10 && h < 20) {
+      await tapText('Now');
+      expect(find.text('Pickup time'), findsNothing);
+      expect(find.textContaining('rider comes in', findRichText: true),
+          findsOneWidget);
+    }
+
+    // "More dates" → calendar limited to one month; pick tomorrow + 1 week.
+    await tapText('More');
+    expect(find.text('Select pickup date'), findsOneWidget);
+    final inAWeek = DateTime.now().add(const Duration(days: 8));
+    if (inAWeek.month == DateTime.now().month) {
+      // Same calendar page (month) as the one that opens.
+      await tester.tap(find.text('${inAWeek.day}').last);
+      await tester.pumpAndSettle();
+    }
+    await tapText('Done');
+    expect(find.text('Select pickup date'), findsNothing);
+    expect(find.textContaining('Pickup on'), findsOneWidget);
+    await tapText('7\u20138 PM');
+    expect(find.textContaining('\u00B7 7\u20138 PM', findRichText: true),
+        findsOneWidget);
+    await tapText('Send request');
+    expect(find.text('Request sent'), findsOneWidget);
+
+    // Shop declines → "Choose another shop" → auto-assign → waiting again.
+    await tapText('Shop declines');
+    expect(find.text('Choose another shop'), findsOneWidget);
+    expect(find.text('Shree Dry Cleaners can\u2019t take your order right now'),
+        findsOneWidget);
+    expect(find.text('Best match'), findsOneWidget);
+    expect(find.text('Send request'), findsNWidgets(2)); // 2 other shops
+    await tapText('Assign');
+    expect(find.text('Request sent'), findsOneWidget);
+    expect(find.text('Waiting for Royal Fabric Care'), findsOneWidget);
+
+    // Shop accepts → tracking, step through to delivered → rate.
+    await tapText('Shop accepts');
+    for (var i = 0; i < 4; i++) {
+      await tapText('Demo: move to next step');
+    }
+    await tapText('Rate your order');
+    expect(find.text('Clothes delivered!'), findsOneWidget);
+
+    // Close rating → back on Home (shop + checkout were removed from the stack).
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await settle();
+    expect(find.text('Shree Dry Cleaners'), findsOneWidget);
+
+    // Stop the OTP resend timer cleanly.
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Pickup date & slots', () {
+    CheckoutViewModel at(DateTime clock) => CheckoutViewModel(
+        CheckoutArgs(shop: Sample.shops.first, cart: {}, details: {}),
+        clock: clock);
+
+    test('slot labels, 10 AM to 8 PM', () {
+      expect(CheckoutViewModel.slotHours.map(slotLabel).toList(), [
+        '10\u201311 AM', '11 AM\u201312 PM', '12\u20131 PM', '1\u20132 PM',
+        '2\u20133 PM', '3\u20134 PM', '4\u20135 PM', '5\u20136 PM',
+        '6\u20137 PM', '7\u20138 PM',
+      ]);
+    });
+
+    test('bookable for one month from today', () {
+      final m = at(DateTime(2026, 12, 21, 9));
+      expect(m.lastDay, DateTime(2027, 1, 21));
+      expect(m.isDayOpen(DateTime(2027, 1, 21)), isTrue);
+      expect(m.isDayOpen(DateTime(2027, 1, 22)), isFalse);
+      expect(m.isDayOpen(DateTime(2026, 12, 20)), isFalse);
+      expect(oneMonthAfter(DateTime(2027, 1, 31)), DateTime(2027, 2, 28));
+    });
+
+    test('today: only slots not started yet', () {
+      final m = at(DateTime(2026, 12, 21, 13, 30));
+      expect(m.day, DateTime(2026, 12, 21));
+      expect(m.hour, 14); // first open slot
+      expect(m.isSlotOpen(13), isFalse);
+      m.pickHour(12); // ignored
+      expect(m.hour, 14);
+      m.pickDay(DateTime(2026, 12, 22));
+      expect(m.isSlotOpen(10), isTrue);
+    });
+
+    test('Now: only 10 AM – 8 PM; a slot or day turns it off', () {
+      expect(at(DateTime(2026, 12, 21, 9, 59)).nowOpen, isFalse);
+      expect(at(DateTime(2026, 12, 21, 20)).nowOpen, isFalse);
+      final m = at(DateTime(2026, 12, 21, 13, 30));
+      m.pickDay(DateTime(2026, 12, 24));
+      m.pickNow();
+      expect(m.isNow, isTrue);
+      expect(m.day, DateTime(2026, 12, 21));
+      m.pickHour(16);
+      expect(m.isNow, isFalse);
+      m.pickNow();
+      m.pickDay(DateTime(2026, 12, 22));
+      expect(m.isNow, isFalse);
+      final closed = at(DateTime(2026, 12, 21, 21));
+      closed.pickNow(); // ignored
+      expect(closed.isNow, isFalse);
+    });
+
+    test('after 7 PM today is closed, defaults to tomorrow 10 AM', () {
+      final m = at(DateTime(2026, 12, 21, 19, 5));
+      expect(m.isDayOpen(DateTime(2026, 12, 21)), isFalse);
+      expect(m.day, DateTime(2026, 12, 22));
+      expect(m.hour, 10);
+    });
+  });
+
+  test('Home filters', () {
+    final cats = Sample.categories;
+    final near = Sample.shops.first; // 1.2 km, 4.7, express
+    final far = Sample.shops.last; // 3.1 km, 4.4, no express
+    expect(const ShopFilters(maxKm: 2).matches(near, cats), isTrue);
+    expect(const ShopFilters(maxKm: 2).matches(far, cats), isFalse);
+    expect(const ShopFilters(minRating: 4.5).matches(far, cats), isFalse);
+    expect(const ShopFilters(speed: SpeedFilter.express).matches(far, cats),
+        isFalse);
+    expect(const ShopFilters(speed: SpeedFilter.standard).matches(far, cats),
+        isTrue);
+    expect(const ShopFilters(clothTypes: {'Sarees', 'Curtains'})
+        .matches(near, cats), isTrue);
+    expect(const ShopFilters(maxKm: 5, minRating: 4, clothTypes: {'Suits'})
+        .activeCount, 3);
+  });
+}

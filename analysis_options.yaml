@@ -1,0 +1,14 @@
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # Keep the naming used in sp-flutter-new (BASE_URL, m_context,
+    # SOMETHING_WENT_WRONG, user_info_detail...) so code can be ported as-is.
+    non_constant_identifier_names: false
+    constant_identifier_names: false
