@@ -8,12 +8,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:stacked/stacked.dart';
 
-class OtpViewModel extends BaseViewModel {
-  OtpViewModel(this.phone);
+import 'package:dryclean_pe_customer/app/modules/partner/partner_state.dart';
 
-  ApiServices apiServices = Modular.get<ApiServices>();
+import 'login_view.dart';
+
+/// Route arguments for AppRoutes.otp.
+class OtpArgs {
+  const OtpArgs(this.phone, [this.role = Role.customer]);
+  final String phone;
+  final Role role;
+  bool get isPartner => role == Role.shopPartner;
+}
+
+class OtpViewModel extends BaseViewModel {
+  OtpViewModel(OtpArgs args)
+      : phone = args.phone,
+        role = args.role;
+
+  late ApiServices apiServices = Modular.get<ApiServices>();
 
   final String phone;
+  final Role role;
+  bool get isPartner => role == Role.shopPartner;
   final codeController = TextEditingController();
   int seconds = 30;
   Timer? _timer;
@@ -53,7 +69,12 @@ class OtpViewModel extends BaseViewModel {
       }
     }
     // Sample mode: any 6 digits work.
-    Modular.to.navigate(AppRoutes.home);
+    if (isPartner) {
+      PartnerState.instance.phone = phone;
+      Modular.to.navigate(AppRoutes.partnerAvailability);
+    } else {
+      Modular.to.navigate(AppRoutes.home);
+    }
     return null;
   }
 

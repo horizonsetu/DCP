@@ -35,4 +35,17 @@ class AppRoutes {
   static const String help = '/profile/help';
   static const String pinLocation =
       '/profile/pin'; // arguments: PinLocationArgs?, returns String
+
+  // partner module (/partner) — the Shop partner side of the app
+  static const String partnerHome = '/partner/'; // arguments: int? tab
+  static const String partnerRegister =
+      '/partner/register'; // arguments: String? phone
+  static const String partnerAvailability = '/partner/available';
+  static const String partnerRequest = '/partner/request'; // PartnerOrder
+  static const String partnerIntake = '/partner/intake'; // PartnerOrder
+  static const String partnerCloth = '/partner/cloth'; // PartnerClothArgs
+  static const String partnerShopDetails = '/partner/shop';
+
+  /// Porter pickup for a Ready order: waiting / rider coming / no rider (PartnerOrder).
+  static const String partnerPorter = '/partner/porter';
 }

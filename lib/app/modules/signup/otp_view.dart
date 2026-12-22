@@ -8,13 +8,13 @@ import 'package:stacked/stacked.dart';
 import 'otp_viewmodel.dart';
 
 class OtpView extends StatelessWidget {
-  const OtpView({super.key, required this.phone});
-  final String phone;
+  const OtpView({super.key, required this.args});
+  final OtpArgs args;
 
   @override
   Widget build(BuildContext context) {
     return ViewModelBuilder<OtpViewModel>.reactive(
-      viewModelBuilder: () => OtpViewModel(phone),
+      viewModelBuilder: () => OtpViewModel(args),
       onViewModelReady: (model) => model.init(),
       builder: (context, model, child) => _build(context, model),
     );
@@ -40,6 +40,13 @@ class OtpView extends StatelessWidget {
               child: Image.asset('assets/illustrations/otp_phone.png',
                   height: 150)),
           const SizedBox(height: 16),
+          if (model.isPartner)
+            const Text('SHOP PARTNER',
+                style: TextStyle(
+                    fontSize: 10,
+                    letterSpacing: 1.2,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.saffronDk)),
           Text('Enter the 6-digit code', style: t.headlineSmall),
           const SizedBox(height: 4),
           Wrap(children: [
@@ -75,10 +82,11 @@ class OtpView extends StatelessWidget {
                   ),
           ]),
           const SizedBox(height: 20),
-          const InfoBox(
+          InfoBox(
             icon: Icons.shield_outlined,
-            text:
-                'We only use your number to log you in and to share order updates.',
+            text: model.isPartner
+                ? 'We only use your number to log you in and to send new order alerts.'
+                : 'We only use your number to log you in and to share order updates.',
           ),
         ],
       ),
@@ -86,7 +94,8 @@ class OtpView extends StatelessWidget {
         child: FilledButton.icon(
           onPressed: model.canVerify ? () => _verify(context, model) : null,
           icon: const Icon(Icons.check_rounded),
-          label: const Text('Verify & continue'),
+          label:
+              Text(model.isPartner ? 'Verify & log in' : 'Verify & continue'),
         ),
       ),
     );

@@ -9,7 +9,7 @@ import 'login_viewmodel.dart';
 
 enum Role { customer, shopPartner }
 
-/// One app, two roles chosen at login. This starter builds the Customer side only.
+/// One app, two roles chosen at login: Customer or Shop partner.
 class LoginView extends StatelessWidget {
   const LoginView({super.key});
 
@@ -31,6 +31,7 @@ class LoginView extends StatelessWidget {
 
   Widget _build(BuildContext context, LoginViewModel model) {
     final t = Theme.of(context).textTheme;
+    final partner = model.role == Role.shopPartner;
     return Scaffold(
       body: SingleChildScrollView(
         child: Column(
@@ -50,10 +51,30 @@ class LoginView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Image.asset('assets/images/logo_full_white.png', height: 36),
+                  if (partner)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text('SHOP PARTNER',
+                          style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 1.4,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.saffron)),
+                    ),
                   const SizedBox(height: 16),
-                  Center(
-                      child: Image.asset('assets/illustrations/login_hero.png',
-                          height: 200)),
+                  SizedBox(
+                    height: 200,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: partner
+                          ? const _PartnerHero(key: ValueKey('partner'))
+                          : Center(
+                              key: const ValueKey('customer'),
+                              child: Image.asset(
+                                  'assets/illustrations/login_hero.png',
+                                  height: 200)),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -62,11 +83,16 @@ class LoginView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Dry cleaning, picked up\nfrom your doorstep',
+                  Text(
+                      partner
+                          ? 'Get dry-clean orders\nfor your shop'
+                          : 'Dry cleaning, picked up\nfrom your doorstep',
                       style: t.headlineSmall),
                   const SizedBox(height: 6),
                   Text(
-                      'Choose a trusted shop near you. We pick up, they clean, we deliver back.',
+                      partner
+                          ? 'Log in with your registered mobile number.'
+                          : 'Choose a trusted shop near you. We pick up, they clean, we deliver back.',
                       style: t.bodySmall?.copyWith(fontSize: 11)),
                   const SizedBox(height: 20),
                   Text('Continue as',
@@ -94,11 +120,49 @@ class LoginView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  FilledButton(
+                  if (partner) ...[
+                    FilledButton.icon(
                       onPressed: model.isValid && !model.isBusy
                           ? () => _getOtp(context, model)
                           : null,
-                      child: const Text('Get OTP')),
+                      icon: const Icon(Icons.lock_outline_rounded,
+                          size: 18, color: AppColors.saffron),
+                      label: const Text('Log in with OTP'),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      const Expanded(child: Divider()),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text('New shop on DryClean Pe?',
+                            style: t.bodySmall?.copyWith(fontSize: 10.5)),
+                      ),
+                      const Expanded(child: Divider()),
+                    ]),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.navy,
+                        minimumSize: const Size.fromHeight(50),
+                        side:
+                            const BorderSide(color: AppColors.navy, width: 1.5),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                        textStyle: const TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: model.registerPartner,
+                      icon: const Icon(Icons.storefront_outlined, size: 18),
+                      label: const Text('Register as partner'),
+                    ),
+                  ] else
+                    FilledButton(
+                        onPressed: model.isValid && !model.isBusy
+                            ? () => _getOtp(context, model)
+                            : null,
+                        child: const Text('Get OTP')),
                   const SizedBox(height: 12),
                   Center(
                     child: Text(
@@ -115,6 +179,61 @@ class LoginView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Partner hero: storefront card with "New orders" and "Porter pickup & drop" chips.
+class _PartnerHero extends StatelessWidget {
+  const _PartnerHero({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(IconData icon, String text) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x26000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2)),
+            ],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 14, color: AppColors.saffronDk),
+            const SizedBox(width: 5),
+            Text(text,
+                style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink)),
+          ]),
+        );
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned.fill(
+        left: 20,
+        right: 20,
+        top: 14,
+        bottom: 14,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF1E0),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.white, width: 3),
+          ),
+          child: Image.asset('assets/illustrations/shop_storefront.png',
+              fit: BoxFit.contain),
+        ),
+      ),
+      Positioned(
+          right: 0, top: 0, child: chip(Icons.list_alt_rounded, 'New orders')),
+      Positioned(
+          left: 0,
+          bottom: 0,
+          child: chip(Icons.local_shipping_outlined, 'Porter pickup & drop')),
+    ]);
   }
 }
 

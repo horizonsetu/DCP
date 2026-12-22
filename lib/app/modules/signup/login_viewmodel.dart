@@ -8,6 +8,7 @@ import 'package:flutter_modular/flutter_modular.dart';
 import 'package:stacked/stacked.dart';
 
 import 'login_view.dart';
+import 'otp_viewmodel.dart';
 
 class LoginViewModel extends BaseViewModel {
   ApiServices apiServices = Modular.get<ApiServices>();
@@ -26,9 +27,6 @@ class LoginViewModel extends BaseViewModel {
 
   /// Returns a message to show, or null when we moved on to the OTP screen.
   Future<String?> getOtp() async {
-    if (role == Role.shopPartner) {
-      return 'Shop partner screens are not in this starter yet.';
-    }
     final phone = phoneController.text;
 
     if (!AppConfig.useSampleData) {
@@ -42,9 +40,13 @@ class LoginViewModel extends BaseViewModel {
     }
 
     AppState.instance.phone = phone;
-    Modular.to.pushNamed(AppRoutes.otp, arguments: phone);
+    Modular.to.pushNamed(AppRoutes.otp, arguments: OtpArgs(phone, role));
     return null;
   }
+
+  /// "New shop on DryClean Pe?" → partner sign-up form.
+  void registerPartner() => Modular.to.pushNamed(AppRoutes.partnerRegister,
+      arguments: phoneController.text.isEmpty ? null : phoneController.text);
 
   @override
   void dispose() {

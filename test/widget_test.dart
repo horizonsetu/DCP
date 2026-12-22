@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app/modules/shop/checkout_viewmodel.dart';
 import 'package:dryclean_pe_customer/app/modules/home/home_viewmodel.dart';
+import 'package:dryclean_pe_customer/app/modules/partner/partner_widgets.dart';
 import 'package:dryclean_pe_customer/main.dart';
 
 void main() {
@@ -245,6 +246,117 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+      'Shop partner: login → available → request → accept → intake → tabs',
+      (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final originalOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('RenderFlex overflowed')) return;
+      originalOnError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = originalOnError);
+
+    Future<void> settle() async {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapText(String text) async {
+      final finder = find.text(text).first;
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await settle();
+    }
+
+    await tester.pumpWidget(const DryCleanPeApp());
+    for (var i = 0; i < 5 && find.text('Get OTP').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+
+    // Login: switch to Shop partner.
+    await tapText('Shop partner');
+    expect(find.text('Register as partner'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '9811122334');
+    await tester.pump();
+    await tapText('Log in with OTP');
+    expect(find.text('SHOP PARTNER'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump();
+    await tapText('Verify & log in');
+
+    // PL4 → P2 board.
+    expect(find.text('Ready to take orders?'), findsOneWidget);
+    await tapText('Continue to orders');
+    expect(find.text('New dry-clean request'), findsOneWidget);
+
+    // P1: open the request and accept it.
+    await tapText('New dry-clean request');
+    expect(find.text('Cloth details from customer'), findsOneWidget);
+    await tapText('Accept request');
+    expect(find.text('Verify intake OTP'), findsWidgets);
+    expect(find.text('New dry-clean request'), findsNothing);
+
+    // P3: clothes arrived. OTP from the sample hint.
+    await tapText('Verify intake OTP');
+    expect(find.text('Clothes arrived'), findsOneWidget);
+    final hint = tester.widget<Text>(find.textContaining('sample: ')).data!;
+    final otp = RegExp(r'\d{4}').firstMatch(hint)!.group(0)!;
+    await tester.enterText(find.byType(TextField), otp);
+    await tester.pump();
+    expect(find.text('OTP matched \u00B7 bag handed over'), findsOneWidget);
+
+    // P4: open the first cloth; going back marks it checked.
+    await tester.tap(find.byType(ClothLine).first);
+    await settle();
+    expect(find.text('CUSTOMER SAID'), findsOneWidget);
+    await tapText('Back to clothes list');
+    expect(find.text('Checked'), findsOneWidget);
+    while (find.text('Check').evaluate().isNotEmpty) {
+      await tapText('Check');
+    }
+    final confirm = find.textContaining('items received');
+    expect(confirm, findsOneWidget);
+    await tester.tap(confirm);
+    await settle();
+    expect(find.text('Clothes arrived'), findsNothing);
+
+    // Ready → Request Porter pickup → waiting → no rider → try again → rider coming.
+    await tapText('Ready');
+    await tapText('Request Porter pickup');
+    expect(find.text('Rider requested'), findsOneWidget);
+    expect(find.text('Waiting for a rider to accept'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Demo: no rider'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tapText('Demo: no rider');
+    expect(find.text('No rider accepted this time'), findsOneWidget);
+    await tester.tap(find.text('Try again').last);
+    await settle();
+    expect(find.text('Waiting for a rider to accept'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Demo: rider accepts'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tapText('Demo: rider accepts');
+    expect(find.text('Ravi accepted your request'), findsOneWidget);
+    expect(find.text('DL 3S AB 1234'), findsOneWidget);
+    await tapText('Back to orders');
+    expect(find.text('Rider is coming'), findsOneWidget);
+
+    await tapText('Payouts');
+    expect(find.text('Recent'), findsOneWidget);
+    await tapText('Profile');
+    expect(find.text('Shop is available'), findsOneWidget);
+    await tapText('Shop details');
+    expect(find.text('Address line 1'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('Pickup date & slots', () {
     CheckoutViewModel at(DateTime clock) => CheckoutViewModel(
         CheckoutArgs(shop: Sample.shops.first, cart: {}, details: {}),
@@ -252,9 +364,16 @@ void main() {
 
     test('slot labels, 10 AM to 8 PM', () {
       expect(CheckoutViewModel.slotHours.map(slotLabel).toList(), [
-        '10\u201311 AM', '11 AM\u201312 PM', '12\u20131 PM', '1\u20132 PM',
-        '2\u20133 PM', '3\u20134 PM', '4\u20135 PM', '5\u20136 PM',
-        '6\u20137 PM', '7\u20138 PM',
+        '10\u201311 AM',
+        '11 AM\u201312 PM',
+        '12\u20131 PM',
+        '1\u20132 PM',
+        '2\u20133 PM',
+        '3\u20134 PM',
+        '4\u20135 PM',
+        '5\u20136 PM',
+        '6\u20137 PM',
+        '7\u20138 PM',
       ]);
     });
 
@@ -315,9 +434,13 @@ void main() {
         isFalse);
     expect(const ShopFilters(speed: SpeedFilter.standard).matches(far, cats),
         isTrue);
-    expect(const ShopFilters(clothTypes: {'Sarees', 'Curtains'})
-        .matches(near, cats), isTrue);
-    expect(const ShopFilters(maxKm: 5, minRating: 4, clothTypes: {'Suits'})
-        .activeCount, 3);
+    expect(
+        const ShopFilters(clothTypes: {'Sarees', 'Curtains'})
+            .matches(near, cats),
+        isTrue);
+    expect(
+        const ShopFilters(maxKm: 5, minRating: 4, clothTypes: {'Suits'})
+            .activeCount,
+        3);
   });
 }
