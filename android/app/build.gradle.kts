@@ -20,7 +20,7 @@ val localProperties = Properties().apply {
 val hasReleaseKey = localProperties.getProperty("storeFile") != null
 
 android {
-    namespace = "com.horizonsetu.dryclean_pe_customer"
+    namespace = "com.drycleanpe.app"
     compileSdk = 36
     ndkVersion = "26.1.10909125"
 
@@ -34,7 +34,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.horizonsetu.dryclean_pe_customer"
+        applicationId = "com.drycleanpe.app"
         minSdk = 26
         targetSdk = 36
         // Version comes from pubspec.yaml (version: x.y.z+code). No flavors.

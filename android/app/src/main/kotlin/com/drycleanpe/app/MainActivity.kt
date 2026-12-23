@@ -1,4 +1,4 @@
-package com.horizonsetu.dryclean_pe_customer
+package com.drycleanpe.app
 
 import io.flutter.embedding.android.FlutterActivity
 
