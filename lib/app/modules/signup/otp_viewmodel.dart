@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dryclean_pe_customer/app/core/constants/app_constants.dart';
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
+import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
 import 'package:dryclean_pe_customer/app_config.dart';
 import 'package:flutter/material.dart';
@@ -14,16 +15,22 @@ import 'login_view.dart';
 
 /// Route arguments for AppRoutes.otp.
 class OtpArgs {
-  const OtpArgs(this.phone, [this.role = Role.customer]);
+  const OtpArgs(this.phone,
+      [this.role = Role.customer,
+      this.resendIn = OtpSendResult.defaultResendIn]);
   final String phone;
   final Role role;
+
+  /// Seconds before "Resend code", from the send-OTP response.
+  final int resendIn;
   bool get isPartner => role == Role.shopPartner;
 }
 
 class OtpViewModel extends BaseViewModel {
   OtpViewModel(OtpArgs args)
       : phone = args.phone,
-        role = args.role;
+        role = args.role,
+        seconds = args.resendIn;
 
   late ApiServices apiServices = Modular.get<ApiServices>();
 
@@ -31,7 +38,7 @@ class OtpViewModel extends BaseViewModel {
   final Role role;
   bool get isPartner => role == Role.shopPartner;
   final codeController = TextEditingController();
-  int seconds = 30;
+  int seconds;
   Timer? _timer;
 
   bool get canVerify => codeController.text.length == 6 && !isBusy;
@@ -49,11 +56,21 @@ class OtpViewModel extends BaseViewModel {
 
   void onCodeChanged() => notifyListeners();
 
-  Future<void> resend() async {
-    seconds = 30;
+  /// Returns a message to show (sent / error).
+  Future<String?> resend() async {
+    if (seconds > 0 || isBusy) return null;
+    var wait = OtpSendResult.defaultResendIn;
+    if (AppConfig.isLive(LiveApi.sendOtp)) {
+      setBusy(true);
+      final result = await apiServices.sendLoginOtp(phone, role: role.apiValue);
+      setBusy(false);
+      if (!result.ok) return result.message;
+      wait = result.resendIn;
+    }
+    seconds = wait;
     notifyListeners();
     _startTimer();
-    if (!AppConfig.useSampleData) await apiServices.sendLoginOtp(phone);
+    return 'A new code was sent to +91 $phone';
   }
 
   /// Returns a message to show, or null when logged in.

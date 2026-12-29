@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,10 +10,47 @@ import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app/modules/shop/checkout_viewmodel.dart';
 import 'package:dryclean_pe_customer/app/modules/home/home_viewmodel.dart';
 import 'package:dryclean_pe_customer/app/modules/partner/partner_widgets.dart';
+import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
 import 'package:dryclean_pe_customer/main.dart';
+
+/// Answers API calls in tests: path → (HTTP status, JSON body).
+class FakeApi implements HttpClientAdapter {
+  FakeApi(this.routes);
+  final Map<String, (int, Map<String, dynamic>)> routes;
+  final calls = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    calls.add(options);
+    final hit = routes.entries
+        .where((e) => options.uri.path.endsWith(e.key))
+        .firstOrNull;
+    final (status, body) = hit?.value ?? (404, {'message': 'Not found'});
+    return ResponseBody.fromString(jsonEncode(body), status, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+final otpSent = FakeApi({
+  '/auth/otp/send': (
+    200,
+    {
+      'message': 'OTP sent',
+      'phone': '9898909090',
+      'resend_in': 30,
+      'expires_in': 300
+    }
+  ),
+});
 
 void main() {
   setUp(() {
+    ApiServices.debugHttpAdapter = otpSent;
     // No stored token → splash routes to login.
     FlutterSecureStorage.setMockInitialValues({});
     // connectivity_plus: report wifi.
@@ -72,6 +112,8 @@ void main() {
     await tester.tap(find.text('Get OTP'));
     await tester.pumpAndSettle();
     expect(find.text('Enter the 6-digit code'), findsOneWidget);
+    expect(
+        otpSent.calls.last.data, {'phone': '9898909090', 'role': 'customer'});
 
     await tester.enterText(find.byType(TextField), '123456');
     await tester.pump();
@@ -286,6 +328,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '9811122334');
     await tester.pump();
     await tapText('Log in with OTP');
+    expect(otpSent.calls.last.data, {'phone': '9811122334', 'role': 'partner'});
     expect(find.text('SHOP PARTNER'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '123456');
     await tester.pump();
@@ -355,6 +398,50 @@ void main() {
     expect(find.text('Address line 1'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Send OTP API', () {
+    test('200: sends phone + role, reads resend_in / expires_in', () async {
+      final api = FakeApi({
+        '/auth/otp/send': (
+          200,
+          {
+            'message': 'OTP sent',
+            'phone': '9811155501',
+            'resend_in': 45,
+            'expires_in': 300
+          }
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices().sendLoginOtp('9811155501');
+      expect(r.ok, isTrue);
+      expect(r.resendIn, 45);
+      expect(r.expiresIn, 300);
+      final req = api.calls.single;
+      expect(req.method, 'POST');
+      expect(req.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/auth/otp/send');
+      expect(req.data, {'phone': '9811155501', 'role': 'customer'});
+    });
+
+    test('4xx: shows the server message', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/auth/otp/send': (429, {'message': 'Too many requests. Try later.'}),
+      });
+      final r = await ApiServices().sendLoginOtp('9811155501');
+      expect(r.ok, isFalse);
+      expect(r.message, 'Too many requests. Try later.');
+    });
+
+    test('5xx: generic message', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/auth/otp/send': (500, {'message': 'Traceback ...'}),
+      });
+      final r = await ApiServices().sendLoginOtp('9811155501');
+      expect(r.ok, isFalse);
+      expect(r.message, isNot(contains('Traceback')));
+    });
   });
 
   group('Pickup date & slots', () {

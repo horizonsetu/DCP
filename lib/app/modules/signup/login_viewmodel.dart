@@ -1,4 +1,4 @@
-import 'package:dryclean_pe_customer/app/core/constants/app_constants.dart';
+import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
 import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
@@ -11,7 +11,7 @@ import 'login_view.dart';
 import 'otp_viewmodel.dart';
 
 class LoginViewModel extends BaseViewModel {
-  ApiServices apiServices = Modular.get<ApiServices>();
+  late ApiServices apiServices = Modular.get<ApiServices>();
 
   final phoneController = TextEditingController();
   Role role = Role.customer;
@@ -29,18 +29,18 @@ class LoginViewModel extends BaseViewModel {
   Future<String?> getOtp() async {
     final phone = phoneController.text;
 
-    if (!AppConfig.useSampleData) {
+    var resendIn = OtpSendResult.defaultResendIn;
+    if (AppConfig.isLive(LiveApi.sendOtp)) {
       setBusy(true);
-      final response = await apiServices.sendLoginOtp(phone);
+      final result = await apiServices.sendLoginOtp(phone, role: role.apiValue);
       setBusy(false);
-      if (response['statusCode']?.toString() != AppConstants.SUCCESS_CODE) {
-        return (response['message'] ?? AppConstants.SOMETHING_WENT_WRONG)
-            .toString();
-      }
+      if (!result.ok) return result.message;
+      resendIn = result.resendIn;
     }
 
     AppState.instance.phone = phone;
-    Modular.to.pushNamed(AppRoutes.otp, arguments: OtpArgs(phone, role));
+    Modular.to
+        .pushNamed(AppRoutes.otp, arguments: OtpArgs(phone, role, resendIn));
     return null;
   }
 

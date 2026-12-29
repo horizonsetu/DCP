@@ -8,6 +8,11 @@ import 'app/core/theme/app_theme.dart';
 /// single app, so there is no `Flavor` enum and no switch: every getter
 /// returns one value. Keep the same names as `F` so code ported from
 /// sp-flutter-new only needs `F.` → `AppConfig.`.
+/// One entry per backend API, so they can go live one by one.
+enum LiveApi {
+  sendOtp, // POST /auth/otp/send
+}
+
 class AppConfig {
   AppConfig._();
 
@@ -17,6 +22,14 @@ class AppConfig {
   /// false → view models call ApiServices (set baseUrl / endpoints first).
   static const bool useSampleData = true;
 
+  /// APIs the backend has already shipped. These call the server even while
+  /// [useSampleData] is true; add each one here as it goes live, and drop
+  /// this set once [useSampleData] is false.
+  static const Set<LiveApi> liveApis = {LiveApi.sendOtp};
+
+  /// True → call the server for [api]; false → use sample data.
+  static bool isLive(LiveApi api) => !useSampleData || liveApis.contains(api);
+
   static const String supportEmail = 'support@drycleanpe.com'; // TODO: confirm
 
   /// Server host. Switch environments by changing the active line,
@@ -24,11 +37,11 @@ class AppConfig {
   static String get baseUrl {
     // return 'https://dev-api.drycleanpe.com'; // DEV
     // return 'https://uat-api.drycleanpe.com'; // UAT
-    return 'https://api.drycleanpe.com'; // TODO: set the real DCP API host
+    return 'https://app.drycleanpe.com'; // LIVE
   }
 
   /// Path appended to [baseUrl] for REST calls (see `endPoint` in api_services.dart).
-  static const String apiPath = '/api/v1'; // TODO: confirm with backend
+  static const String apiPath = '/api/v1';
 
   static const String splashScreen = 'assets/images/logo_full.png';
 

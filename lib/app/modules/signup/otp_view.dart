@@ -71,10 +71,17 @@ class OtpView extends StatelessWidget {
             const SizedBox(width: 6),
             model.seconds > 0
                 ? Text(
-                    'Resend code in 0:${model.seconds.toString().padLeft(2, '0')}',
+                    'Resend code in ${model.seconds ~/ 60}:${(model.seconds % 60).toString().padLeft(2, '0')}',
                     style: t.bodySmall)
                 : GestureDetector(
-                    onTap: model.resend,
+                    onTap: () async {
+                      final message = await model.resend();
+                      if (message != null && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(SnackBar(content: Text(message)));
+                      }
+                    },
                     child: const Text('Resend code',
                         style: TextStyle(
                             color: AppColors.saffronDk,

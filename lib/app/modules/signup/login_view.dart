@@ -7,7 +7,14 @@ import 'package:stacked/stacked.dart';
 
 import 'login_viewmodel.dart';
 
-enum Role { customer, shopPartner }
+enum Role {
+  customer('customer'),
+  shopPartner('partner'); // TODO: confirm the partner value with backend
+
+  /// `role` sent to the auth APIs.
+  final String apiValue;
+  const Role(this.apiValue);
+}
 
 /// One app, two roles chosen at login: Customer or Shop partner.
 class LoginView extends StatelessWidget {

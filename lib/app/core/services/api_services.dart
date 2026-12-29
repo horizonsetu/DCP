@@ -21,6 +21,7 @@ import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/constants/cache_preference_constants.dart';
 import 'package:dryclean_pe_customer/app/core/constants/secure_storage_constants.dart';
 import 'package:dryclean_pe_customer/app/core/helpers/ui_helpers.dart';
+import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/services/preferences_services.dart';
 import 'package:dryclean_pe_customer/app/core/services/secure_storage_services.dart';
 import 'package:dryclean_pe_customer/app_config.dart';
@@ -38,9 +39,24 @@ class ApiServices {
   Dio client = Dio();
   String token = '';
 
+  /// Tests only: answer requests without the network.
+  @visibleForTesting
+  static HttpClientAdapter? debugHttpAdapter;
+
   static BuildContext? _m_context;
-  static BuildContext? get m_context =>
-      _m_context ?? Modular.routerDelegate.navigatorKey.currentContext;
+
+  /// Context for API popups. The one saved at splash goes stale once splash
+  /// closes, so fall back to the navigator's context.
+  static BuildContext? get m_context {
+    final saved = _m_context;
+    if (saved != null && saved.mounted) return saved;
+    try {
+      return Modular.routerDelegate.navigatorKey.currentContext;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static set m_context(BuildContext? context) => _m_context = context;
 
   ApiServices();
@@ -55,6 +71,7 @@ class ApiServices {
     client.options.headers['content-type'] = 'application/json';
     client.options.connectTimeout = const Duration(seconds: 30);
     client.options.receiveTimeout = const Duration(seconds: 60);
+    if (debugHttpAdapter != null) client.httpClientAdapter = debugHttpAdapter!;
 
     // SSL pinning: same (disabled) hook as sp-flutter-new. Enable once the
     // DCP API host and its SPKI pin are known.
@@ -104,11 +121,16 @@ class ApiServices {
         final String statusCodeStr = responseObj['statusCode'].toString();
         // Different endpoints may signal success differently — `statusCode`,
         // `status_code`, or `status: "success"`.
-        final bool isSuccessResponse =
+        final hasBodyStatus = responseObj.containsKey('statusCode') ||
+            responseObj.containsKey('status_code') ||
+            responseObj.containsKey('status');
+        final httpOk = (response.statusCode ?? 0) >= 200 &&
+            (response.statusCode ?? 0) < 300;
+        final bool isSuccessResponse = (!hasBodyStatus && httpOk) ||
             statusCodeStr == AppConstants.SUCCESS_CODE ||
-                responseObj['status_code']?.toString() ==
-                    AppConstants.SUCCESS_CODE ||
-                responseObj['status']?.toString().toLowerCase() == 'success';
+            responseObj['status_code']?.toString() ==
+                AppConstants.SUCCESS_CODE ||
+            responseObj['status']?.toString().toLowerCase() == 'success';
         if (!isSuccessResponse) {
           _logApiFailure(
             url: response.requestOptions.uri.toString(),
@@ -207,19 +229,40 @@ class ApiServices {
   // DCP backend contract.
   // ---------------------------------------------------------------------------
 
-  Future<dynamic> sendLoginOtp(String mobile,
+  /// POST /auth/otp/send  {"phone": "9811155501", "role": "customer"}
+  /// Success is the HTTP status (2xx); the body has no `statusCode`.
+  Future<OtpSendResult> sendLoginOtp(String phone,
       {String role = 'customer'}) async {
     try {
       await apiConfig();
-      var respons = await client.post('$endPoint/auth/send-otp',
-          data: {'mobile': mobile, 'role': role},
+      final respons = await client.post('$endPoint/auth/otp/send',
+          data: {'phone': phone, 'role': role},
           options: Options(extra: {'endpoint': 'access_token'}));
-      return respons.data;
+      final data = respons.data;
+      return OtpSendResult.fromJson(data is Map ? data : const {});
     } on DioException catch (e) {
       debugPrint(e.toString());
-      UIHelper.showApiErrorDialog(m_context, e);
-      return {};
+      UIHelper.showApiErrorDialog(m_context, e); // 5xx only
+      return OtpSendResult(ok: false, message: errorMessage(e));
     }
+  }
+
+  /// Message for the user from a failed call: the server's `message`
+  /// (4xx such as invalid number / too many requests), else a generic one.
+  static String errorMessage(DioException e) {
+    final data = e.response?.data;
+    final status = e.response?.statusCode ?? 0;
+    if (data is Map && status < 500) {
+      for (final key in ['message', 'error', 'detail']) {
+        final v = data[key];
+        if (v != null && v.toString().trim().isNotEmpty) return v.toString();
+      }
+    }
+    if (e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout) {
+      return AppConstants.CHECK_INTERNET_CONNECTION;
+    }
+    return AppConstants.SOMETHING_WENT_WRONG;
   }
 
   Future<dynamic> verifyLoginOtp(String mobile, String otp,
