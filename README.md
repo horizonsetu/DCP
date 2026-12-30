@@ -127,6 +127,32 @@ Read arguments in the module: `ChildRoute('/', child: (_, args) => MyView(item: 
 - Android release key: add `storeFile`, `storePassword`, `keyAlias`, `keyPassword` to
   `android/local.properties` (until then release builds use the debug key).
 
+## Google Maps
+
+The "Set your pickup point" screen (Profile → Saved addresses → Add new /
+Change on map) uses a real Google Map with a fixed pin in the middle.
+
+- **Map:** `google_maps_flutter`. Free on Android and iOS (no usage limit).
+- **Address under the pin and search:** `geocoding`, the phone's own
+  geocoder. Free, no Google Geocoding / Places API and no key.
+- **Current location:** `geolocator` (asks for permission; if refused, the
+  user moves the map by hand).
+- The chosen `lat` / `lng` are kept on `Address`; send them to the save
+  address API.
+
+Keys (Google Cloud → Credentials, one project with billing on):
+
+| Platform | Enable | Restrict key to | Put the key in |
+|---|---|---|---|
+| Android | Maps SDK for Android | Android apps: `com.drycleanpe.app` + debug and release SHA-1 | `android/local.properties`: `mapsApiKey=AIza...` (not committed) |
+| iOS | Maps SDK for iOS | iOS apps: `com.drycleanpe.app` | `ios/Runner/Info.plist`: `GMSApiKey` |
+
+Until the keys are added the map shows grey with the Google logo; the rest
+of the screen still works.
+
+Flutter 3.24 pins: `geolocator` 13.x and `geolocator_android` 4.6.1 (newer
+versions need Flutter 3.27+).
+
 ## Screens and flow
 
 ```

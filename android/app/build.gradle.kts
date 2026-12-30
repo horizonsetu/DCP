@@ -19,6 +19,11 @@ val localProperties = Properties().apply {
 }
 val hasReleaseKey = localProperties.getProperty("storeFile") != null
 
+// Google Maps key for Android (Maps SDK for Android, restricted to
+// com.drycleanpe.app + SHA-1). Add it to android/local.properties:
+//   mapsApiKey=AIza...
+val mapsApiKey = localProperties.getProperty("mapsApiKey") ?: "ADD_ANDROID_MAPS_KEY"
+
 android {
     namespace = "com.drycleanpe.app"
     compileSdk = 36
@@ -41,6 +46,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

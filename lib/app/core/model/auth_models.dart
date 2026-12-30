@@ -31,3 +31,74 @@ class OtpSendResult {
 
   static int? _int(dynamic v) => v is num ? v.toInt() : int.tryParse('$v');
 }
+
+/// `user` in the verify-OTP response.
+class AuthUser {
+  const AuthUser({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.email,
+    this.avatar,
+  });
+  final int id;
+  final String name;
+  final String phone;
+  final String email;
+  final String? avatar; // image URL, or null
+
+  factory AuthUser.fromJson(Map json) => AuthUser(
+        id: OtpSendResult._int(json['id']) ?? 0,
+        name: json['name']?.toString() ?? '',
+        phone: json['phone']?.toString() ?? '',
+        email: json['email']?.toString() ?? '',
+        avatar: (json['avatar']?.toString().isEmpty ?? true)
+            ? null
+            : json['avatar'].toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'phone': phone,
+        'email': email,
+        'avatar': avatar,
+      };
+}
+
+/// Result of POST /auth/otp/verify.
+///
+/// 200 → `{"registered": true, "token": "3|…", "role": "customer",
+///         "user": {"id": 8, "name": "…", "phone": "…", "email": "…", "avatar": null}}`
+/// Error (e.g. wrong / expired code) → [ok] false and the server's [message].
+class OtpVerifyResult {
+  const OtpVerifyResult({
+    required this.ok,
+    this.message = '',
+    this.registered = false,
+    this.token = '',
+    this.role = '',
+    this.user,
+  });
+
+  final bool ok;
+  final String message;
+
+  /// false → new number: the profile (customer) or shop sign-up (partner)
+  /// still has to be filled in.
+  final bool registered;
+
+  /// Bearer token for the next API calls (Laravel Sanctum style "3|…").
+  final String token;
+  final String role;
+  final AuthUser? user;
+
+  factory OtpVerifyResult.fromJson(Map json) => OtpVerifyResult(
+        ok: true,
+        message: json['message']?.toString() ?? '',
+        registered: json['registered'] == true,
+        token: json['token']?.toString() ?? '',
+        role: json['role']?.toString() ?? '',
+        user: json['user'] is Map ? AuthUser.fromJson(json['user']) : null,
+      );
+}

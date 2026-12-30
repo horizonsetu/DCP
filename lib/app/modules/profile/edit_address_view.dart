@@ -133,7 +133,8 @@ class EditAddressView extends StatelessWidget {
                     ],
                   ]),
                   const SizedBox(height: 16),
-                  const SampleNote('All details are sample.'),
+                  if (!(model.isNew && model.isLive))
+                    const SampleNote('All details are sample.'),
                 ],
               ),
             ),
@@ -142,11 +143,14 @@ class EditAddressView extends StatelessWidget {
       ),
       bottomNavigationBar: SaveBar(
         label: 'Save address',
-        onTap: () {
-          if (model.save()) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('Address saved')));
-          }
+        onTap: () async {
+          if (model.isBusy) return; // already saving
+          final messenger = ScaffoldMessenger.of(context);
+          final error = await model.save();
+          if (error == '') return; // form shows the field errors
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(error ?? 'Address saved')));
         },
       ),
     );

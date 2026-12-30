@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:dryclean_pe_customer/app/core/constants/app_constants.dart';
+import 'package:dryclean_pe_customer/app/core/common_functions/logout.dart';
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
+import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
 import 'package:dryclean_pe_customer/app_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -75,22 +76,38 @@ class OtpViewModel extends BaseViewModel {
 
   /// Returns a message to show, or null when logged in.
   Future<String?> verify() async {
-    if (!AppConfig.useSampleData) {
+    if (!canVerify) return null;
+    var registered = true;
+    if (AppConfig.isLive(LiveApi.verifyOtp)) {
       setBusy(true);
-      final response =
-          await apiServices.verifyLoginOtp(phone, codeController.text);
+      final result = await apiServices
+          .verifyLoginOtp(phone, codeController.text, role: role.apiValue);
       setBusy(false);
-      if (response['statusCode']?.toString() != AppConstants.SUCCESS_CODE) {
-        return (response['message'] ?? AppConstants.SOMETHING_WENT_WRONG)
-            .toString();
+      if (!result.ok) return result.message;
+      registered = result.registered;
+      final user = result.user;
+      if (user != null) {
+        isPartner
+            ? PartnerState.instance.applyUser(user)
+            : AppState.instance.applyUser(user);
       }
     }
     // Sample mode: any 6 digits work.
+    AppState.instance.phone = phone;
     if (isPartner) {
       PartnerState.instance.phone = phone;
+      if (!registered) {
+        // No shop on this number yet: don't keep a session, sign up instead.
+        await clearSavedLogin();
+        Modular.to
+            .pushReplacementNamed(AppRoutes.partnerRegister, arguments: phone);
+        return null;
+      }
       Modular.to.navigate(AppRoutes.partnerAvailability);
     } else {
       Modular.to.navigate(AppRoutes.home);
+      // New customer: ask for name + email first.
+      if (!registered) Modular.to.pushNamed(AppRoutes.editProfile);
     }
     return null;
   }

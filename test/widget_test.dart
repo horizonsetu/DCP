@@ -4,19 +4,29 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app/modules/shop/checkout_viewmodel.dart';
 import 'package:dryclean_pe_customer/app/modules/home/home_viewmodel.dart';
+import 'package:dryclean_pe_customer/app/modules/profile/pin_location_viewmodel.dart';
 import 'package:dryclean_pe_customer/app/modules/partner/partner_widgets.dart';
+import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
+import 'package:dryclean_pe_customer/app/core/helpers/api_loader.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
 import 'package:dryclean_pe_customer/main.dart';
 
 /// Answers API calls in tests: path → (HTTP status, JSON body).
 class FakeApi implements HttpClientAdapter {
   FakeApi(this.routes);
-  final Map<String, (int, Map<String, dynamic>)> routes;
+
+  /// path → (status, body), or a function of the request returning that.
+  final Map<String, Object> routes;
   final calls = <RequestOptions>[];
 
   @override
@@ -26,7 +36,10 @@ class FakeApi implements HttpClientAdapter {
     final hit = routes.entries
         .where((e) => options.uri.path.endsWith(e.key))
         .firstOrNull;
-    final (status, body) = hit?.value ?? (404, {'message': 'Not found'});
+    final value = hit?.value ?? (404, {'message': 'Not found'});
+    final (int status, Map<String, dynamic> body) = value is Function
+        ? value(options)
+        : value as (int, Map<String, dynamic>);
     return ResponseBody.fromString(jsonEncode(body), status, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
     });
@@ -46,6 +59,22 @@ final otpSent = FakeApi({
       'expires_in': 300
     }
   ),
+  // Registered user; echoes the phone + role that were sent.
+  '/auth/otp/verify': (RequestOptions o) => (
+        200,
+        {
+          'registered': true,
+          'token': '3|testtoken',
+          'role': (o.data as Map)['role'],
+          'user': {
+            'id': 8,
+            'name': 'Aarav Sharma',
+            'phone': (o.data as Map)['phone'],
+            'email': 'aarav.sharma@example.com',
+            'avatar': null,
+          },
+        }
+      ),
 });
 
 void main() {
@@ -53,6 +82,7 @@ void main() {
     ApiServices.debugHttpAdapter = otpSent;
     // No stored token → splash routes to login.
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
     // connectivity_plus: report wifi.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -97,6 +127,15 @@ void main() {
       await settle();
     }
 
+    // Real async work (API + secure storage): wait for the next screen.
+    Future<void> waitFor(Finder f) async {
+      for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+      }
+    }
+
     // Splash → no stored token → login (via flutter_modular).
     await tester.pumpWidget(const DryCleanPeApp());
     // Let the splash finish its async start-up (storage read + modular navigate).
@@ -118,8 +157,20 @@ void main() {
     await tester.enterText(find.byType(TextField), '123456');
     await tester.pump();
     await tester.tap(find.text('Verify & continue'));
-    await tester.pumpAndSettle();
+    await waitFor(find.text('Shree Dry Cleaners'));
     expect(find.text('Shree Dry Cleaners'), findsOneWidget);
+    expect(otpSent.calls.last.uri.path, '/api/v1/auth/otp/verify');
+    expect(otpSent.calls.last.data,
+        {'phone': '9898909090', 'role': 'customer', 'otp': '123456'});
+    expect(
+        await const FlutterSecureStorage().read(key: 'token'), '3|testtoken');
+    expect(await const FlutterSecureStorage().read(key: 'role'), 'customer');
+
+    // Later API calls carry the saved token; the login calls did not.
+    expect(otpSent.calls.last.headers['Authorization'], isNull);
+    await tester.runAsync(() => Modular.get<ApiServices>().getUserInfo());
+    expect(otpSent.calls.last.uri.path, '/api/v1/user/profile');
+    expect(otpSent.calls.last.headers['Authorization'], 'Bearer 3|testtoken');
 
     // "What do you want cleaned?" → category module (Sarees).
     await tapText('Sarees');
@@ -315,6 +366,15 @@ void main() {
       await settle();
     }
 
+    // Real async work (API + secure storage): wait for the next screen.
+    Future<void> waitFor(Finder f) async {
+      for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+      }
+    }
+
     await tester.pumpWidget(const DryCleanPeApp());
     for (var i = 0; i < 5 && find.text('Get OTP').evaluate().isEmpty; i++) {
       await tester.runAsync(
@@ -328,11 +388,14 @@ void main() {
     await tester.enterText(find.byType(TextField), '9811122334');
     await tester.pump();
     await tapText('Log in with OTP');
-    expect(otpSent.calls.last.data, {'phone': '9811122334', 'role': 'partner'});
+    expect(otpSent.calls.last.data, {'phone': '9811122334', 'role': 'shop'});
     expect(find.text('SHOP PARTNER'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '123456');
     await tester.pump();
     await tapText('Verify & log in');
+    await waitFor(find.text('Ready to take orders?'));
+    expect(otpSent.calls.last.data,
+        {'phone': '9811122334', 'role': 'shop', 'otp': '123456'});
 
     // PL4 → P2 board.
     expect(find.text('Ready to take orders?'), findsOneWidget);
@@ -398,6 +461,38 @@ void main() {
     expect(find.text('Address line 1'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Verify OTP API', () {
+    test('reads registered, token, role and user', () {
+      final r = OtpVerifyResult.fromJson({
+        'registered': true,
+        'token': '3|ht7kx5',
+        'role': 'customer',
+        'user': {
+          'id': 8,
+          'name': 'Aarav Sharma',
+          'phone': '9876543210',
+          'email': 'aarav.sharma@example.com',
+          'avatar': null,
+        },
+      });
+      expect(r.ok, isTrue);
+      expect(r.registered, isTrue);
+      expect(r.token, '3|ht7kx5');
+      expect(r.user!.id, 8);
+      expect(r.user!.name, 'Aarav Sharma');
+      expect(r.user!.avatar, isNull);
+    });
+
+    test('wrong code (422): server message, nothing saved', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/auth/otp/verify': (422, {'message': 'Invalid or expired OTP.'}),
+      });
+      final r = await ApiServices().verifyLoginOtp('9876543210', '000000');
+      expect(r.ok, isFalse);
+      expect(r.message, 'Invalid or expired OTP.');
+    });
   });
 
   group('Send OTP API', () {
@@ -529,5 +624,177 @@ void main() {
         const ShopFilters(maxKm: 5, minRating: 4, clothTypes: {'Suits'})
             .activeCount,
         3);
+  });
+
+  group('Pin address', () {
+    const at = LatLng(28.5612, 77.2829);
+
+    test('builds a short name and a clean address line', () {
+      final p = PinLocationViewModel.placeFrom(
+        Placemark(
+          name: 'H7J2+3R', // plus code: skipped
+          street: 'B-12, Main Road',
+          subLocality: 'Okhla Vihar',
+          subAdministrativeArea: 'South East Delhi',
+          locality: 'New Delhi',
+          administrativeArea: 'Delhi',
+          postalCode: '110025',
+        ),
+        at,
+      );
+      expect(p.name, 'Okhla Vihar');
+      expect((p.area, p.city, p.state, p.pincode),
+          ('Okhla Vihar', 'New Delhi', 'Delhi', '110025'));
+      expect(p.line,
+          'B-12, Main Road, Okhla Vihar, South East Delhi, New Delhi 110025');
+      expect((p.lat, p.lng), (28.5612, 77.2829));
+    });
+
+    test('drops repeated parts', () {
+      final p = PinLocationViewModel.placeFrom(
+        Placemark(
+          name: 'Jasola',
+          street: 'Jasola',
+          subLocality: 'Jasola Vihar',
+          locality: 'New Delhi',
+          postalCode: '110025',
+        ),
+        at,
+      );
+      expect(p.line, 'Jasola Vihar, New Delhi 110025');
+    });
+
+    test('nothing known: falls back to "Pinned location"', () {
+      final p = PinLocationViewModel.placeFrom(Placemark(), at);
+      expect(p.name, 'Pinned location');
+      expect(p.line, 'Pinned location');
+    });
+  });
+
+  group('API loader', () {
+    test('shown while a call runs, hidden after success', () async {
+      int? during;
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/auth/otp/send': (RequestOptions _) {
+          during = ApiLoader.openCalls;
+          return (200, <String, dynamic>{'message': 'OTP sent'});
+        },
+      });
+      await ApiServices().sendLoginOtp('9811155501');
+      expect(during, 1);
+      expect(ApiLoader.openCalls, 0);
+    });
+
+    test('hidden after an error', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/auth/otp/send': (500, <String, dynamic>{'message': 'Server error'}),
+      });
+      await ApiServices().sendLoginOtp('9811155501');
+      expect(ApiLoader.openCalls, 0);
+    });
+
+    test("extra {'loader': false} skips it", () async {
+      int? during;
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/quiet': (RequestOptions _) {
+          during = ApiLoader.openCalls;
+          return (200, <String, dynamic>{});
+        },
+      });
+      final api = ApiServices();
+      await api.apiConfig();
+      await api.client
+          .get('/quiet', options: Options(extra: {'loader': false}));
+      expect(during, 0);
+      expect(ApiLoader.openCalls, 0);
+    });
+  });
+
+  group('Add address API', () {
+    const address = Address(
+      id: 'a9',
+      type: AddressType.home,
+      flat: 'Flat 12, 2nd floor',
+      building: 'Green Residency',
+      landmark: 'Near park gate',
+      locality: 'Block B, Okhla Vihar, Jamia Nagar',
+      contactName: 'Aarav Sharma',
+      mobile: '9876543210',
+      isDefault: true,
+      lat: 28.559,
+      lng: 77.2935,
+      area: 'Okhla Vihar',
+      city: 'New Delhi',
+      state: 'Delhi',
+      pincode: '110025',
+    );
+
+    // Bearer header after login: checked in the customer flow test.
+    test('posts the Postman body', () async {
+      final api = FakeApi({
+        // Real response: 201 Created, the address itself with its id.
+        '/customer/addresses': (
+          201,
+          <String, dynamic>{'id': 2, ...address.toApiJson()}
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices().addAddress(address);
+
+      final req = api.calls.single;
+      expect(req.method, 'POST');
+      expect(req.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/customer/addresses');
+      expect(req.data, {
+        'label': 'home',
+        'contact_name': 'Aarav Sharma',
+        'contact_phone': '9876543210',
+        'flat': 'Flat 12, 2nd floor',
+        'building': 'Green Residency',
+        'landmark': 'Near park gate',
+        'map_address': 'Block B, Okhla Vihar, Jamia Nagar',
+        'area': 'Okhla Vihar',
+        'city': 'New Delhi',
+        'state': 'Delhi',
+        'pincode': '110025',
+        'lat': 28.559,
+        'lng': 77.2935,
+        'is_default': true,
+      });
+      expect(r.error, isNull);
+      expect(r.address!.id, '2'); // server id
+      expect(r.address!.city, 'New Delhi');
+    });
+
+    test('missing fields are kept from what was sent', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/customer/addresses': (
+          200,
+          <String, dynamic>{'id': 7, 'label': 'work', 'is_default': 0}
+        ),
+      });
+      final r = await ApiServices().addAddress(address);
+      expect(r.address!.id, '7');
+      expect(r.address!.type, AddressType.work);
+      expect(r.address!.isDefault, isFalse);
+      expect(r.address!.flat, 'Flat 12, 2nd floor');
+    });
+
+    test('422: shows the server message', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/customer/addresses': (
+          422,
+          <String, dynamic>{
+            'message': 'The pincode field is required.',
+            'errors': {
+              'pincode': ['The pincode field is required.']
+            },
+          }
+        ),
+      });
+      final r = await ApiServices().addAddress(address);
+      expect(r.address, isNull);
+      expect(r.error, 'The pincode field is required.');
+    });
   });
 }

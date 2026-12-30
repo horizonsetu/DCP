@@ -4,6 +4,10 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>GMSApiKey</key>
+	<string>ADD_IOS_MAPS_KEY</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>DryClean Pe uses your location to set your pickup address.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of your cloth so the shop can see stains or damage.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -209,6 +209,13 @@ class Address {
   final String mobile; // required, 10 digits
   final double distanceKm; // SAMPLE, from the current location
   final bool isDefault;
+  final double? lat; // map pin (send to the save address API)
+  final double? lng;
+  // Parts of the map address (from the pin), sent to the API.
+  final String area; // Okhla Vihar
+  final String city; // New Delhi
+  final String state; // Delhi
+  final String pincode; // 110025
 
   const Address({
     required this.id,
@@ -221,6 +228,12 @@ class Address {
     required this.mobile,
     this.distanceKm = 0,
     this.isDefault = false,
+    this.lat,
+    this.lng,
+    this.area = '',
+    this.city = '',
+    this.state = '',
+    this.pincode = '',
   });
 
   /// "Flat 12, 2nd floor, Green Residency, Okhla Vihar, New Delhi 110025 · near park gate"
@@ -229,6 +242,62 @@ class Address {
     final near =
         landmark.trim().isEmpty ? '' : ' · ${landmark.trim().toLowerCase()}';
     return '${parts.join(', ')}$near';
+  }
+
+  /// Body for POST /customer/addresses.
+  Map<String, dynamic> toApiJson() => {
+        'label': type.name, // home / work / other
+        'contact_name': contactName,
+        'contact_phone': mobile,
+        'flat': flat,
+        'building': building,
+        'landmark': landmark,
+        'map_address': locality,
+        'area': area,
+        'city': city,
+        'state': state,
+        'pincode': pincode,
+        'lat': lat,
+        'lng': lng,
+        'is_default': isDefault,
+      };
+
+  /// Address from the API. [fallback] fills fields the response leaves out.
+  factory Address.fromApiJson(Map json, {Address? fallback}) {
+    String str(String key, String? or) {
+      final v = json[key];
+      return v == null ? (or ?? '') : v.toString();
+    }
+
+    double? dbl(String key, double? or) {
+      final v = json[key];
+      return v is num ? v.toDouble() : double.tryParse('$v') ?? or;
+    }
+
+    final label = str('label', fallback?.type.name).toLowerCase();
+    return Address(
+      id: str('id', fallback?.id),
+      type: AddressType.values.firstWhere((t) => t.name == label,
+          orElse: () => fallback?.type ?? AddressType.other),
+      flat: str('flat', fallback?.flat),
+      building: str('building', fallback?.building),
+      landmark: str('landmark', fallback?.landmark),
+      locality: str('map_address', fallback?.locality),
+      contactName: str('contact_name', fallback?.contactName),
+      mobile: str('contact_phone', fallback?.mobile),
+      distanceKm: fallback?.distanceKm ?? 0,
+      isDefault: json['is_default'] == null
+          ? (fallback?.isDefault ?? false)
+          : json['is_default'] == true ||
+              json['is_default'] == 1 ||
+              json['is_default'].toString() == 'true',
+      lat: dbl('lat', fallback?.lat),
+      lng: dbl('lng', fallback?.lng),
+      area: str('area', fallback?.area),
+      city: str('city', fallback?.city),
+      state: str('state', fallback?.state),
+      pincode: str('pincode', fallback?.pincode),
+    );
   }
 
   Address copyWith({bool? isDefault}) => Address(
@@ -242,12 +311,30 @@ class Address {
         mobile: mobile,
         distanceKm: distanceKm,
         isDefault: isDefault ?? this.isDefault,
+        lat: lat,
+        lng: lng,
+        area: area,
+        city: city,
+        state: state,
+        pincode: pincode,
       );
 }
 
-/// A place on the map: short name + full address line.
+/// A place on the map: short name + full address line + map position.
 class Place {
   final String name; // Okhla Vihar
   final String line; // Block B, Okhla Vihar, Jamia Nagar, New Delhi 110025
-  const Place(this.name, this.line);
+  final double? lat;
+  final double? lng;
+  final String area; // Okhla Vihar
+  final String city; // New Delhi
+  final String state; // Delhi
+  final String pincode; // 110025
+  const Place(this.name, this.line,
+      {this.lat,
+      this.lng,
+      this.area = '',
+      this.city = '',
+      this.state = '',
+      this.pincode = ''});
 }

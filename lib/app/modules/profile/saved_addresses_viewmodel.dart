@@ -25,9 +25,9 @@ class SavedAddressesViewModel extends BaseViewModel {
   void addNew() => Modular.to.pushNamed(AppRoutes.pinLocation,
       arguments: const PinLocationArgs(forNewAddress: true));
 
-  /// New address that starts from the current location.
-  void useCurrentLocation() => Modular.to.pushNamed(AppRoutes.editAddress,
-      arguments: EditAddressArgs(locality: currentLocation));
+  /// New address that starts from the current location: the map opens at
+  /// the GPS position, so the pin's address parts are filled in.
+  void useCurrentLocation() => addNew();
 
   void edit(Address a) => Modular.to
       .pushNamed(AppRoutes.editAddress, arguments: EditAddressArgs(address: a));
@@ -54,7 +54,7 @@ class SavedAddressesViewModel extends BaseViewModel {
 
 /// Arguments for AppRoutes.editAddress: an address to edit, or nothing to add one.
 class EditAddressArgs {
-  const EditAddressArgs({this.address, this.locality});
+  const EditAddressArgs({this.address, this.place});
   final Address? address;
-  final String? locality; // starting map location for a new address
+  final Place? place; // chosen on the map for a new address
 }

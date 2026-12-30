@@ -24,9 +24,15 @@ Future<String> logout(BuildContext context) async {
 /// Clears the token + cached user data and returns to login (no dialog).
 /// Also used after the account is deleted.
 Future<void> clearSession() async {
-  await Modular.get<SecureStorageServices>()
-      .deleteValue(SecureStorageConstants.token);
-  Modular.get<PreferencesServices>().clear();
+  await clearSavedLogin();
   AppUtils().deleteCacheOfApp();
   Modular.to.navigate(AppRoutes.login);
+}
+
+/// Removes the saved token, role and cached user (no navigation).
+Future<void> clearSavedLogin() async {
+  final storage = Modular.get<SecureStorageServices>();
+  await storage.deleteValue(SecureStorageConstants.token);
+  await storage.deleteValue(SecureStorageConstants.role);
+  Modular.get<PreferencesServices>().clear();
 }

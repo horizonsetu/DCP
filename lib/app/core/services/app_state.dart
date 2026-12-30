@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 
@@ -34,6 +35,14 @@ class AppState extends ChangeNotifier {
   }
 
   String newAddressId() => 'a${_nextAddressNo++}';
+
+  /// Logged-in user from verify OTP (or the cache at splash).
+  void applyUser(AuthUser user) {
+    if (user.phone.isNotEmpty) phone = user.phone;
+    name = user.name;
+    email = user.email;
+    notifyListeners();
+  }
 
   void updateProfile(
       {required String name, required String email, String? photoPath}) {

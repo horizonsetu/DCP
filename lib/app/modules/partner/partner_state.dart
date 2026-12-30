@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app_config.dart';
@@ -164,7 +165,20 @@ class PartnerState extends ChangeNotifier {
   int ordersDone = 128;
   String replyTime = '5 min';
 
-  String get ownerName => '$ownerFirst $ownerLast';
+  String get ownerName => '$ownerFirst $ownerLast'.trim();
+
+  /// Logged-in partner from verify OTP (or the cache at splash).
+  void applyUser(AuthUser user) {
+    final parts = user.name.trim().split(RegExp(r'\s+'));
+    if (user.name.trim().isNotEmpty) {
+      ownerFirst = parts.first;
+      ownerLast = parts.skip(1).join(' ');
+    }
+    if (user.phone.isNotEmpty) phone = user.phone;
+    if (user.email.isNotEmpty) email = user.email;
+    notifyListeners();
+  }
+
   String get phoneText => '+91 ${phone.substring(0, 5)} ${phone.substring(5)}';
 
   bool available = true;

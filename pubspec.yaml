@@ -30,11 +30,17 @@ dependencies:
   intl: ^0.19.0
   image_picker: ^1.1.2 # cloth photo (camera / gallery)
   url_launcher: ^6.3.1
+  # Maps (keys: see README "Google Maps")
+  google_maps_flutter: ^2.10.1 # real map (free on Android / iOS)
+  geolocator: ^13.0.4 # (14.x needs Flutter 3.27+) current GPS location
+  geocoding: ^4.0.0 # pin -> address with the phone's own geocoder (free, no key)
 
 dependency_overrides:
   # Same idea as sp-flutter-new: newer dynamic_color (via adaptive_dialog)
   # needs a newer Flutter than 3.24.
   dynamic_color: 1.7.0
+  # 4.6.2 needs the Flutter 3.27+ Gradle plugin (flutter.compileSdkVersion).
+  geolocator_android: 4.6.1
 
 dev_dependencies:
   flutter_test:

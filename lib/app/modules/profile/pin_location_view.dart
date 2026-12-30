@@ -1,14 +1,37 @@
 import 'package:dryclean_pe_customer/app/components/page_widgets.dart';
 import 'package:dryclean_pe_customer/app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:stacked/stacked.dart';
 
 import 'pin_location_viewmodel.dart';
 
 /// Pin location on map: "Set your pickup point". Full screen, no bottom tabs.
+/// Real Google Map (key: README "Google Maps"); the pin stays in the middle.
 class PinLocationView extends StatelessWidget {
   const PinLocationView({super.key, this.args});
   final PinLocationArgs? args;
+
+  /// Space under the map kept for the bottom sheet. The pin sits in the
+  /// middle of the area above it, and so does the map's centre.
+  static const double sheetSpace = 230;
+
+  /// Moves the pin up so its tip (not the middle of the label + icon)
+  /// is on the map centre.
+  static const double pinLift = 34;
+
+  static void _notice(BuildContext context, LocationNotice? n) {
+    if (n == null || !context.mounted) return;
+    final open = n.openSettings;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(n.message),
+        action: open == null
+            ? null
+            : SnackBarAction(label: 'Settings', onPressed: () => open()),
+      ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,59 +42,72 @@ class PinLocationView extends StatelessWidget {
   }
 
   Widget _build(BuildContext context, PinLocationViewModel model) {
-    final results = model.results;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: Stack(children: [
         // Map (drag to move)
         Positioned.fill(
-          child: GestureDetector(
-            onPanStart: (_) => model.dragStart(),
-            onPanUpdate: (d) => model.drag(d.delta),
-            onPanEnd: (_) => model.dragEnd(),
-            child: CustomPaint(painter: _BigMapPainter(model.mapOffset)),
+          child: GoogleMap(
+            initialCameraPosition: model.initialCamera,
+            onMapCreated: model.onMapCreated,
+            onCameraMoveStarted: model.cameraMoveStarted,
+            onCameraMove: model.cameraMove,
+            onCameraIdle: model.cameraIdle,
+            // Map centre = pin (above the bottom sheet); keeps the Google
+            // logo visible.
+            padding: const EdgeInsets.only(bottom: sheetSpace),
+            myLocationEnabled: model.locationAllowed,
+            myLocationButtonEnabled: false, // our own button below
+            zoomControlsEnabled: false,
+            mapToolbarEnabled: false,
+            compassEnabled: false,
+            rotateGesturesEnabled: false,
+            tiltGesturesEnabled: false,
           ),
         ),
         // Pin in the middle of the map area
         Positioned.fill(
-          bottom: 230,
+          bottom: sheetSpace,
           child: IgnorePointer(
             child: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                AnimatedOpacity(
-                  duration: const Duration(milliseconds: 150),
-                  opacity: model.moving ? 0 : 1,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                        color: AppColors.navy,
-                        borderRadius: BorderRadius.circular(10)),
-                    child: const Text('Porter will come here',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600)),
+              child: Transform.translate(
+                offset: const Offset(0, -pinLift),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 150),
+                    opacity: model.moving ? 0 : 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                          color: AppColors.navy,
+                          borderRadius: BorderRadius.circular(10)),
+                      child: const Text('Porter will come here',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                AnimatedSlide(
-                  duration: const Duration(milliseconds: 150),
-                  offset: Offset(0, model.moving ? -0.25 : 0),
-                  child: const Icon(Icons.location_on_rounded,
-                      size: 52, color: AppColors.saffronDk),
-                ),
-                Transform.translate(
-                  offset: const Offset(0, -8),
-                  child: Container(
-                    width: 20,
-                    height: 7,
-                    decoration: BoxDecoration(
-                        color: const Color(0x33000000),
-                        borderRadius: BorderRadius.circular(6)),
+                  const SizedBox(height: 4),
+                  AnimatedSlide(
+                    duration: const Duration(milliseconds: 150),
+                    offset: Offset(0, model.moving ? -0.25 : 0),
+                    child: const Icon(Icons.location_on_rounded,
+                        size: 52, color: AppColors.saffronDk),
                   ),
-                ),
-              ]),
+                  Transform.translate(
+                    offset: const Offset(0, -8),
+                    child: Container(
+                      width: 20,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: const Color(0x33000000),
+                          borderRadius: BorderRadius.circular(6)),
+                    ),
+                  ),
+                ]),
+              ),
             ),
           ),
         ),
@@ -120,6 +156,12 @@ class PinLocationView extends StatelessWidget {
                     controller: model.searchController,
                     focusNode: model.searchFocus,
                     onChanged: model.searchChanged,
+                    onSubmitted: (q) async {
+                      final message = await model.search(q);
+                      if (message != null && context.mounted) {
+                        _notice(context, LocationNotice(message));
+                      }
+                    },
                     style: formText,
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
@@ -128,6 +170,16 @@ class PinLocationView extends StatelessWidget {
                           fontSize: 12.5, color: AppColors.muted),
                       prefixIcon: const Icon(Icons.search_rounded,
                           size: 20, color: AppColors.muted),
+                      suffixIcon: model.searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: SizedBox.square(
+                                dimension: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : null,
                       filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -135,30 +187,15 @@ class PinLocationView extends StatelessWidget {
                       contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                   ),
-                  if (model.query.isNotEmpty) ...[
+                  if (model.searchController.text.trim().isNotEmpty &&
+                      !model.searching) ...[
                     const Divider(),
-                    if (results.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(14),
-                        child: Text('No places found (sample list)',
-                            style: TextStyle(
-                                fontSize: 11, color: AppColors.muted)),
-                      ),
-                    for (final p in results)
-                      ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.location_on_outlined,
-                            size: 18, color: AppColors.saffronDk),
-                        title: Text(p.name,
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600)),
-                        subtitle: Text(p.line,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 10, color: AppColors.muted)),
-                        onTap: () => model.pick(p),
-                      ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(14, 4, 14, 12),
+                      child: Text('Press search on the keyboard to find it',
+                          style:
+                              TextStyle(fontSize: 11, color: AppColors.muted)),
+                    ),
                   ],
                 ]),
               ),
@@ -187,7 +224,10 @@ class PinLocationView extends StatelessWidget {
                     type: MaterialType.transparency,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: model.useMyLocation,
+                      onTap: () async {
+                        final notice = await model.useMyLocation();
+                        if (context.mounted) _notice(context, notice);
+                      },
                       child: const Icon(Icons.navigation_outlined,
                           color: AppColors.navy),
                     ),
@@ -230,11 +270,18 @@ class PinLocationView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(model.place.name,
+                Text(
+                    model.findingAddress || model.place == null
+                        ? 'Finding address…'
+                        : model.place!.name,
                     style: const TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text('${model.place.line} (sample)',
+                Text(
+                    model.place?.line ??
+                        'Hold on while we read the address under the pin',
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         fontSize: 11, color: AppColors.muted, height: 1.4)),
               ],
@@ -281,72 +328,11 @@ class PinLocationView extends StatelessWidget {
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
-          onPressed: model.moving ? null : model.confirm,
+          onPressed: model.canConfirm ? model.confirm : null,
           icon: const Icon(Icons.check_rounded, color: AppColors.saffron),
           label: const Text('Confirm location'),
         ),
       ]),
     );
   }
-}
-
-/// Full-screen drawn map that repeats as it is dragged.
-/// TODO: replace with a real map widget.
-class _BigMapPainter extends CustomPainter {
-  const _BigMapPainter(this.offset);
-  final Offset offset;
-
-  static const _tile = Size(360, 640);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-        Offset.zero & size, Paint()..color = const Color(0xFFF0EBE2));
-    final ox = offset.dx % _tile.width;
-    final oy = offset.dy % _tile.height;
-    for (var x = ox - _tile.width; x < size.width; x += _tile.width) {
-      for (var y = oy - _tile.height; y < size.height; y += _tile.height) {
-        canvas.save();
-        canvas.translate(x, y);
-        _drawTile(canvas);
-        canvas.restore();
-      }
-    }
-  }
-
-  void _drawTile(Canvas canvas) {
-    final w = _tile.width, h = _tile.height;
-    final block = Paint()..color = const Color(0xFFE5DDD0);
-    final park = Paint()..color = const Color(0xFFDCEED6);
-    RRect r(double l, double t, double rw, double rh) =>
-        RRect.fromRectAndRadius(Rect.fromLTWH(l * w, t * h, rw * w, rh * h),
-            const Radius.circular(10));
-    canvas.drawRRect(r(0.08, 0.14, 0.40, 0.25), block);
-    canvas.drawRRect(r(0.66, 0.12, 0.28, 0.32), park);
-    canvas.drawRRect(r(0.06, 0.68, 0.30, 0.24), park);
-    canvas.drawRRect(r(0.64, 0.66, 0.30, 0.26), block);
-
-    // River
-    canvas.drawPath(
-      Path()
-        ..moveTo(w * 0.84, 0)
-        ..cubicTo(w * 0.86, h * 0.5, w * 0.88, h * 0.75, w, h),
-      Paint()
-        ..color = const Color(0xFFBCD0F0)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10,
-    );
-
-    // Roads
-    final road = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 16;
-    canvas.drawLine(Offset(0, h * 0.52), Offset(w, h * 0.52), road);
-    canvas.drawLine(Offset(w * 0.47, 0), Offset(w * 0.47, h), road);
-    canvas.drawLine(Offset(w * 0.55, 0), Offset(w * 0.55, h), road);
-    canvas.drawLine(Offset(w * 0.12, h), Offset(w * 0.40, 0), road);
-  }
-
-  @override
-  bool shouldRepaint(covariant _BigMapPainter old) => old.offset != offset;
 }

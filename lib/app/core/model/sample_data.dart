@@ -22,16 +22,9 @@ class Sample {
   static const String currentLocation =
       'Block B, Okhla Vihar, Jamia Nagar, New Delhi 110025';
 
-  /// Places for the map pin and search (SAMPLE until a maps / places API is added).
-  static const places = [
-    Place('Okhla Vihar', currentLocation),
-    Place('Jamia Nagar', 'Main Road, Jamia Nagar, New Delhi 110025'),
-    Place('Batla House',
-        'Gali No. 4, Batla House, Jamia Nagar, New Delhi 110025'),
-    Place('Jasola', 'Tower B, Jasola District Centre, New Delhi 110025'),
-    Place('Sukhdev Vihar', 'Pocket A, Sukhdev Vihar, New Delhi 110025'),
-    Place('Abul Fazal Enclave', 'Part 1, Abul Fazal Enclave, New Delhi 110025'),
-  ];
+  /// Where the map opens when GPS is off or not allowed (Okhla Vihar).
+  static const double mapLat = 28.5612;
+  static const double mapLng = 77.2829;
 
   static const addresses = [
     Address(

@@ -9,7 +9,7 @@ import 'login_viewmodel.dart';
 
 enum Role {
   customer('customer'),
-  shopPartner('partner'); // TODO: confirm the partner value with backend
+  shopPartner('shop');
 
   /// `role` sent to the auth APIs.
   final String apiValue;

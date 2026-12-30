@@ -1,7 +1,9 @@
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
+import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
 import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
+import 'package:dryclean_pe_customer/app_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:stacked/stacked.dart';
@@ -10,14 +12,21 @@ import 'pin_location_viewmodel.dart';
 import 'saved_addresses_viewmodel.dart';
 
 /// Add or edit one saved address.
-/// TODO: save with the API when AppConfig.useSampleData is false.
+/// New address: POST /customer/addresses (LiveApi.addAddress).
+/// TODO: edit with the API once the update endpoint is shared.
 class EditAddressViewModel extends BaseViewModel {
-  EditAddressViewModel(EditAddressArgs? args)
-      : original = args?.address,
-        locality = args?.address?.locality ??
-            args?.locality ??
-            Sample.currentLocation {
+  EditAddressViewModel(EditAddressArgs? args) : original = args?.address {
     final a = original;
+    final p = args?.place;
+    place = a != null
+        ? Place(a.area, a.locality,
+            lat: a.lat,
+            lng: a.lng,
+            area: a.area,
+            city: a.city,
+            state: a.state,
+            pincode: a.pincode)
+        : p ?? const Place('', Sample.currentLocation);
     type = a?.type ?? AddressType.home;
     flat = TextEditingController(text: a?.flat ?? '');
     building = TextEditingController(text: a?.building ?? '');
@@ -28,9 +37,14 @@ class EditAddressViewModel extends BaseViewModel {
         text: _spaced(a?.mobile ?? AppState.instance.displayPhone));
   }
 
+  late final ApiServices apiServices = Modular.get<ApiServices>();
+
   final Address? original;
   final formKey = GlobalKey<FormState>();
-  String locality;
+
+  /// Map pin: address line, lat / lng and area, city, state, pincode.
+  late Place place;
+  String get locality => place.line;
   late AddressType type;
   late final TextEditingController flat;
   late final TextEditingController building;
@@ -56,30 +70,51 @@ class EditAddressViewModel extends BaseViewModel {
     return digits.length == 10 ? null : 'Enter 10 digits';
   }
 
-  bool save() {
-    if (!(formKey.currentState?.validate() ?? false)) return false;
-    AppState.instance.saveAddress(Address(
-      id: original?.id ?? AppState.instance.newAddressId(),
+  bool get isLive => AppConfig.isLive(LiveApi.addAddress);
+
+  /// Validates and saves. Returns null when saved (page closed), else the
+  /// message to show. A failed form shows its own field errors ('').
+  Future<String?> save() async {
+    if (!(formKey.currentState?.validate() ?? false)) return '';
+    final state = AppState.instance;
+    var address = Address(
+      id: original?.id ?? state.newAddressId(),
       type: type,
       flat: flat.text.trim(),
       building: building.text.trim(),
       landmark: landmark.text.trim(),
-      locality: locality,
+      locality: place.line,
       contactName: contactName.text.trim(),
       mobile: mobile.text.replaceAll(RegExp(r'\D'), ''),
       distanceKm: original?.distanceKm ?? 0.2, // SAMPLE
-      isDefault: original?.isDefault ?? false,
-    ));
+      // The first address becomes the default one.
+      isDefault: original?.isDefault ?? state.addresses.isEmpty,
+      lat: place.lat,
+      lng: place.lng,
+      area: place.area,
+      city: place.city,
+      state: place.state,
+      pincode: place.pincode,
+    );
+    if (isNew && isLive) {
+      setBusy(true);
+      final result = await apiServices.addAddress(address);
+      setBusy(false);
+      if (result.address == null) return result.error;
+      address = result.address!;
+    }
+    state.saveAddress(address);
     Modular.to.pop();
-    return true;
+    return null;
   }
 
-  /// Opens the map; the chosen address line comes back as the result.
+  /// Opens the map; the chosen place comes back as the result.
   Future<void> changeOnMap() async {
-    final line = await Modular.to.pushNamed<String>(AppRoutes.pinLocation,
-        arguments: PinLocationArgs(line: locality));
-    if (line == null) return;
-    locality = line;
+    final picked = await Modular.to.pushNamed<Place>(AppRoutes.pinLocation,
+        arguments:
+            PinLocationArgs(line: place.line, lat: place.lat, lng: place.lng));
+    if (picked == null) return;
+    place = picked;
     notifyListeners();
   }
 

@@ -11,6 +11,8 @@ import 'app/core/theme/app_theme.dart';
 /// One entry per backend API, so they can go live one by one.
 enum LiveApi {
   sendOtp, // POST /auth/otp/send
+  verifyOtp, // POST /auth/otp/verify
+  addAddress, // POST /customer/addresses
 }
 
 class AppConfig {
@@ -25,7 +27,11 @@ class AppConfig {
   /// APIs the backend has already shipped. These call the server even while
   /// [useSampleData] is true; add each one here as it goes live, and drop
   /// this set once [useSampleData] is false.
-  static const Set<LiveApi> liveApis = {LiveApi.sendOtp};
+  static const Set<LiveApi> liveApis = {
+    LiveApi.sendOtp,
+    LiveApi.verifyOtp,
+    LiveApi.addAddress,
+  };
 
   /// True → call the server for [api]; false → use sample data.
   static bool isLive(LiveApi api) => !useSampleData || liveApis.contains(api);

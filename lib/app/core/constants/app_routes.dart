@@ -34,7 +34,7 @@ class AppRoutes {
       '/profile/address'; // arguments: EditAddressArgs?
   static const String help = '/profile/help';
   static const String pinLocation =
-      '/profile/pin'; // arguments: PinLocationArgs?, returns String
+      '/profile/pin'; // arguments: PinLocationArgs?, returns Place
 
   // partner module (/partner) — the Shop partner side of the app
   static const String partnerHome = '/partner/'; // arguments: int? tab
