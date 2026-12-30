@@ -133,8 +133,16 @@ The "Set your pickup point" screen (Profile → Saved addresses → Add new /
 Change on map) uses a real Google Map with a fixed pin in the middle.
 
 - **Map:** `google_maps_flutter`. Free on Android and iOS (no usage limit).
-- **Address under the pin and search:** `geocoding`, the phone's own
-  geocoder. Free, no Google Geocoding / Places API and no key.
+- **Address under the pin:** `geocoding`, the phone's own geocoder. Free,
+  no Google Geocoding API and no key.
+- **Search suggestions while typing:** Places API (New) Autocomplete
+  (`PlacesService`). Paid after the free monthly allowance: enable
+  "Places API (New)", tick it in both keys' API restrictions, and set a
+  daily quota (about 300 requests) under Places API (New) → Quotas. The key
+  is read from the manifest / Info.plist through the `drycleanpe/maps`
+  channel and sent with the app's package + SHA-1 (Android) or bundle id
+  (iOS). When the quota runs out the list stays empty; keyboard search
+  (phone geocoder) still works.
 - **Current location:** `geolocator` (asks for permission; if refused, the
   user moves the map by hand).
 - The chosen `lat` / `lng` are kept on `Address`; send them to the save

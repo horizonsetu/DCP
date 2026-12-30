@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
+import 'package:dryclean_pe_customer/app/core/services/places_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:geocoding/geocoding.dart';
@@ -42,7 +43,9 @@ class LocationNotice {
 
 /// Real Google Map with a fixed pin in the middle. When the map stops
 /// moving, the address under the pin comes from the phone's own geocoder
-/// (free, no Google Geocoding API). Search also uses the phone's geocoder.
+/// (free, no Google Geocoding API). Search suggestions come from Places
+/// Autocomplete ([PlacesService]); the chosen one is placed with the phone's
+/// geocoder, as is a search sent from the keyboard.
 class PinLocationViewModel extends BaseViewModel {
   PinLocationViewModel(PinLocationArgs? args)
       : forNewAddress = args?.forNewAddress ?? false,
@@ -77,6 +80,16 @@ class PinLocationViewModel extends BaseViewModel {
   bool moving = false;
   bool findingAddress = false;
   bool searching = false;
+
+  /// Live suggestions for the search box (Places Autocomplete).
+  List<PlaceSuggestion> suggestions = const [];
+  bool loadingSuggestions = false;
+  Timer? _typing;
+  int _suggestId = 0;
+
+  /// Wait this long after the last letter before asking Google
+  /// (fewer billed requests).
+  static const typingPause = Duration(milliseconds: 450);
 
   /// Shows the blue "you are here" dot once location is allowed.
   bool locationAllowed = false;
@@ -265,29 +278,89 @@ class PinLocationViewModel extends BaseViewModel {
 
   void focusSearch() => searchFocus.requestFocus();
 
-  void searchChanged(String _) => notifyListeners();
+  void searchChanged(String text) {
+    _typing?.cancel();
+    final q = text.trim();
+    if (q.length < 3) {
+      _suggestId++; // drop answers still on the way
+      suggestions = const [];
+      loadingSuggestions = false;
+      notifyListeners();
+      return;
+    }
+    loadingSuggestions = true;
+    notifyListeners();
+    _typing = Timer(typingPause, () => _loadSuggestions(q));
+  }
+
+  Future<void> _loadSuggestions(String q) async {
+    final id = ++_suggestId;
+    final found = await PlacesService.instance
+        .autocomplete(q, lat: target.latitude, lng: target.longitude);
+    if (_disposed || id != _suggestId) return; // newer letters typed
+    suggestions = found;
+    loadingSuggestions = false;
+    notifyListeners();
+  }
+
+  void _clearSearch() {
+    _typing?.cancel();
+    _suggestId++;
+    suggestions = const [];
+    loadingSuggestions = false;
+    searchController.clear();
+    searchFocus.unfocus();
+  }
+
+  /// A suggestion was tapped: move the map there.
+  Future<String?> pickSuggestion(PlaceSuggestion s) async {
+    PlacesService.instance.endSession();
+    _clearSearch();
+    searching = true;
+    notifyListeners();
+    final at = await _locate(s.full);
+    if (_disposed) return null;
+    searching = false;
+    notifyListeners();
+    if (at == null) {
+      return 'Could not open "${s.main}" on the map. Move the map to it';
+    }
+    await _moveTo(at);
+    return null;
+  }
+
+  /// Phone geocoder (free): text -> map position.
+  static Future<LatLng?> _locate(String text) async {
+    try {
+      final found = await locationFromAddress(
+          text.toLowerCase().contains('india') ? text : '$text, India');
+      if (found.isEmpty) return null;
+      return LatLng(found.first.latitude, found.first.longitude);
+    } catch (_) {
+      return null; // NoResultFoundException or no internet
+    }
+  }
 
   /// Finds the typed place with the phone's geocoder and moves the map.
   /// Returns a message when nothing was found.
   Future<String?> search(String text) async {
     final q = text.trim();
     if (q.isEmpty) return null;
+    // Keyboard search picks the first suggestion when there is one.
+    if (suggestions.isNotEmpty) return pickSuggestion(suggestions.first);
+    _typing?.cancel();
+    _suggestId++;
+    loadingSuggestions = false;
     searching = true;
     notifyListeners();
-    List<Location> found = const [];
-    try {
-      found = await locationFromAddress(
-          q.toLowerCase().contains('india') ? q : '$q, India');
-    } catch (_) {
-      // NoResultFoundException or no internet.
-    }
+    final at = await _locate(q);
     if (_disposed) return null;
     searching = false;
     notifyListeners();
-    if (found.isEmpty) return 'No place found for "$q". Try another name';
-    searchController.clear();
-    searchFocus.unfocus();
-    await _moveTo(LatLng(found.first.latitude, found.first.longitude));
+    if (at == null) return 'No place found for "$q". Try another name';
+    PlacesService.instance.endSession();
+    _clearSearch();
+    await _moveTo(at);
     return null;
   }
 
@@ -309,6 +382,8 @@ class PinLocationViewModel extends BaseViewModel {
   @override
   void dispose() {
     _disposed = true;
+    _typing?.cancel();
+    PlacesService.instance.endSession();
     _map?.dispose();
     searchController.dispose();
     searchFocus.dispose();

@@ -19,6 +19,7 @@ import 'package:dryclean_pe_customer/app/modules/partner/partner_widgets.dart';
 import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/helpers/api_loader.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
+import 'package:dryclean_pe_customer/app/core/services/places_service.dart';
 import 'package:dryclean_pe_customer/main.dart';
 
 /// Answers API calls in tests: path → (HTTP status, JSON body).
@@ -795,6 +796,105 @@ void main() {
       final r = await ApiServices().addAddress(address);
       expect(r.address, isNull);
       expect(r.error, 'The pincode field is required.');
+    });
+  });
+
+  group('Places suggestions', () {
+    const headers = {
+      'X-Goog-Api-Key': 'AIzaTEST',
+      'X-Android-Package': 'com.drycleanpe.app',
+      'X-Android-Cert': 'FF89E970122E3C46D4E568F026ABA236E4F16C2C',
+    };
+    tearDown(() {
+      PlacesService.debugHeaders = null;
+      PlacesService.debugHttpAdapter = null;
+      PlacesService.instance.endSession();
+    });
+
+    test('sends key, app identity, India + map bias; reads suggestions',
+        () async {
+      PlacesService.debugHeaders = headers;
+      final api = FakeApi({
+        '/v1/places:autocomplete': (
+          200,
+          <String, dynamic>{
+            'suggestions': [
+              {
+                'placePrediction': {
+                  'placeId': 'ChIJ1',
+                  'text': {'text': 'Nehru Place, New Delhi, Delhi, India'},
+                  'structuredFormat': {
+                    'mainText': {'text': 'Nehru Place'},
+                    'secondaryText': {'text': 'New Delhi, Delhi, India'},
+                  },
+                },
+              },
+              {'queryPrediction': {}}, // not a place: skipped
+            ],
+          }
+        ),
+      });
+      PlacesService.debugHttpAdapter = api;
+
+      final list = await PlacesService.instance
+          .autocomplete('nehru pl', lat: 28.55, lng: 77.25);
+      expect(list.single.main, 'Nehru Place');
+      expect(list.single.secondary, 'New Delhi, Delhi, India');
+      expect(list.single.full, 'Nehru Place, New Delhi, Delhi, India');
+
+      final req = api.calls.single;
+      expect(req.uri.toString(),
+          'https://places.googleapis.com/v1/places:autocomplete');
+      expect(req.headers['X-Goog-Api-Key'], 'AIzaTEST');
+      expect(req.headers['X-Android-Package'], 'com.drycleanpe.app');
+      expect(req.headers['X-Android-Cert'],
+          'FF89E970122E3C46D4E568F026ABA236E4F16C2C');
+      final body = req.data as Map;
+      expect(body['input'], 'nehru pl');
+      expect(body['includedRegionCodes'], ['in']);
+      expect(body['locationBias']['circle']['center'],
+          {'latitude': 28.55, 'longitude': 77.25});
+      expect((body['sessionToken'] as String).length, 32);
+    });
+
+    test('same session until a place is chosen', () async {
+      PlacesService.debugHeaders = headers;
+      final api = FakeApi({
+        '/v1/places:autocomplete': (200, <String, dynamic>{}),
+      });
+      PlacesService.debugHttpAdapter = api;
+      await PlacesService.instance.autocomplete('nehr');
+      await PlacesService.instance.autocomplete('nehru');
+      PlacesService.instance.endSession();
+      await PlacesService.instance.autocomplete('jasola');
+      final tokens = [
+        for (final c in api.calls) (c.data as Map)['sessionToken']
+      ];
+      expect(tokens[0], tokens[1]);
+      expect(tokens[2], isNot(tokens[0]));
+    });
+
+    test('daily cap used up (429): empty list, no crash', () async {
+      PlacesService.debugHeaders = headers;
+      PlacesService.debugHttpAdapter = FakeApi({
+        '/v1/places:autocomplete': (
+          429,
+          <String, dynamic>{
+            'error': {'status': 'RESOURCE_EXHAUSTED'}
+          }
+        ),
+      });
+      expect(await PlacesService.instance.autocomplete('nehru'), isEmpty);
+    });
+
+    test('no request for under 3 letters or without a real key', () async {
+      final api = FakeApi({});
+      PlacesService.debugHttpAdapter = api;
+      PlacesService.debugHeaders = headers;
+      expect(await PlacesService.instance.autocomplete('ne'), isEmpty);
+      PlacesService.debugHeaders = null; // no channel in tests = no key
+      expect(await PlacesService.instance.autocomplete('nehru'), isEmpty);
+      expect(api.calls, isEmpty);
     });
   });
 }

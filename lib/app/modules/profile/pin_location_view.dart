@@ -187,15 +187,43 @@ class PinLocationView extends StatelessWidget {
                       contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                   ),
-                  if (model.searchController.text.trim().isNotEmpty &&
+                  if (model.searchController.text.trim().length >= 3 &&
                       !model.searching) ...[
                     const Divider(),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(14, 4, 14, 12),
-                      child: Text('Press search on the keyboard to find it',
-                          style:
-                              TextStyle(fontSize: 11, color: AppColors.muted)),
-                    ),
+                    if (model.suggestions.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                        child: Text(
+                            model.loadingSuggestions
+                                ? 'Searching…'
+                                : 'No suggestions. Press search on the keyboard',
+                            style: const TextStyle(
+                                fontSize: 11, color: AppColors.muted)),
+                      ),
+                    for (final p in model.suggestions.take(5))
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.location_on_outlined,
+                            size: 18, color: AppColors.saffronDk),
+                        title: Text(p.main,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w600)),
+                        subtitle: p.secondary.isEmpty
+                            ? null
+                            : Text(p.secondary,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 10, color: AppColors.muted)),
+                        onTap: () async {
+                          final message = await model.pickSuggestion(p);
+                          if (message != null && context.mounted) {
+                            _notice(context, LocationNotice(message));
+                          }
+                        },
+                      ),
                   ],
                 ]),
               ),
