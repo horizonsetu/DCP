@@ -1,4 +1,5 @@
 import 'package:dryclean_pe_customer/app/components/common.dart';
+import 'package:dryclean_pe_customer/app/core/model/home_models.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ class HomeView extends StatelessWidget {
   Widget build(BuildContext context) {
     return ViewModelBuilder<HomeViewModel>.reactive(
       viewModelBuilder: () => HomeViewModel(),
+      onViewModelReady: (model) => model.init(),
       builder: (context, model, child) => _build(context, model),
     );
   }
@@ -35,132 +37,180 @@ class HomeView extends StatelessWidget {
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: [
-          // Address header
-          Row(
-            children: [
-              const AssetIcon('location_pin', color: AppColors.saffronDk),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Home',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 14)),
-                    Text(model.address, style: t.bodySmall),
-                  ],
-                ),
-              ),
-              const CircleAvatar(
-                backgroundColor: AppColors.navy,
-                child: Text('A',
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w600)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const _PromoBanner(),
-          const SizedBox(height: 20),
-          Row(children: [
-            Expanded(
-                child: Text('What do you want cleaned?', style: t.titleMedium)),
-            if (model.hasMoreCategories)
-              InkWell(
-                onTap: model.viewAllCategories,
-                borderRadius: BorderRadius.circular(8),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('View all',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.saffronDk)),
-                    SizedBox(width: 2),
-                    Icon(Icons.chevron_right_rounded,
-                        size: 18, color: AppColors.saffronDk),
-                  ]),
-                ),
-              ),
-          ]),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final c in model.categories)
+      child: RefreshIndicator(
+        onRefresh: () async {
+          final message = await model.refresh();
+          if (message != null && context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(message)));
+          }
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            // Address header
+            Row(
+              children: [
                 Expanded(
-                  child: GestureDetector(
-                    onTap: () => model.openCategory(c),
-                    child: Column(children: [
-                      ClothIcon(c.iconAsset),
-                      const SizedBox(height: 6),
-                      Text(c.name,
-                          style: const TextStyle(fontSize: 10),
-                          overflow: TextOverflow.ellipsis),
+                  child: InkWell(
+                    onTap: model.openAddresses,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(children: [
+                        const AssetIcon('location_pin',
+                            color: AppColors.saffronDk),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                Flexible(
+                                  child: Text(model.addressLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14)),
+                                ),
+                                const Icon(Icons.keyboard_arrow_down_rounded,
+                                    size: 20, color: AppColors.ink),
+                              ]),
+                              Text(model.address,
+                                  style: t.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                            ],
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CircleAvatar(
+                  backgroundColor: AppColors.navy,
+                  child: Text(model.initial,
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (model.banners.isEmpty)
+              const _PromoBanner()
+            else
+              _Banners(banners: model.banners),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(
+                  child:
+                      Text('What do you want cleaned?', style: t.titleMedium)),
+              if (model.hasMoreCategories)
+                InkWell(
+                  onTap: model.viewAllCategories,
+                  borderRadius: BorderRadius.circular(8),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('View all',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.saffronDk)),
+                      SizedBox(width: 2),
+                      Icon(Icons.chevron_right_rounded,
+                          size: 18, color: AppColors.saffronDk),
                     ]),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // Filters · quick filters
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            child: Row(children: [
-              _FilterChip(
-                label: 'Filters',
-                icon: Icons.tune_rounded,
-                badge: model.filters.activeCount,
-                on: model.filters.activeCount > 0,
-                onTap: () => _openFilters(context, model),
-              ),
-              _FilterChip(
-                  label:
-                      'Rating ${HomeViewModel.quickRating.toStringAsFixed(1)}+',
-                  on: model.ratingOn,
-                  onTap: model.toggleRating),
-              _FilterChip(
-                  label: 'Express',
-                  on: model.expressOn,
-                  onTap: model.toggleExpress),
             ]),
-          ),
-          const SizedBox(height: 16),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text(
-              '$appShops dry cleaner${appShops == 1 ? '' : 's'} near you ',
-              style: t.titleMedium,
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final c in model.categories)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => model.openCategory(c),
+                      child: Column(children: [
+                        ClothIcon(c.iconAsset, url: c.imageUrl),
+                        const SizedBox(height: 6),
+                        Text(c.name,
+                            style: const TextStyle(fontSize: 10),
+                            overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                  ),
+              ],
             ),
-            const SampleTag(),
-          ]),
-          const SizedBox(height: 12),
-          if (shops.isEmpty)
-            Center(
-              child: Column(children: [
-                Image.asset('assets/illustrations/empty_no_shops.png',
-                    height: 150),
-                Text(
-                    model.filters.activeCount > 0
-                        ? 'No shops match your filters'
-                        : 'No shops near you right now',
-                    style: t.titleMedium),
-                if (model.filters.activeCount > 0)
-                  TextButton(
-                      onPressed: model.clearFilters,
-                      child: const Text('Clear filters')),
+            const SizedBox(height: 16),
+            // Filters · quick filters
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(children: [
+                _FilterChip(
+                  label: 'Filters',
+                  icon: Icons.tune_rounded,
+                  badge: model.filters.activeCount,
+                  on: model.filters.activeCount > 0,
+                  onTap: () => _openFilters(context, model),
+                ),
+                _FilterChip(
+                    label:
+                        'Rating ${HomeViewModel.quickRating.toStringAsFixed(1)}+',
+                    on: model.ratingOn,
+                    onTap: model.toggleRating),
+                _FilterChip(
+                    label: 'Express',
+                    on: model.expressOn,
+                    onTap: model.toggleExpress),
               ]),
             ),
-          for (final shop in shops)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _ShopCard(shop: shop, onTap: () => model.openShop(shop)),
-            ),
-        ],
+            const SizedBox(height: 16),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(
+                '$appShops dry cleaner${appShops == 1 ? '' : 's'} near you ',
+                style: t.titleMedium,
+              ),
+              if (!model.fromServer) const SampleTag(),
+            ]),
+            const SizedBox(height: 12),
+            if (model.loadError != null)
+              Center(
+                child: Column(children: [
+                  Text(model.loadError!,
+                      textAlign: TextAlign.center, style: t.bodySmall),
+                  TextButton(
+                      onPressed: model.load, child: const Text('Try again')),
+                ]),
+              )
+            else if (shops.isEmpty)
+              Center(
+                child: Column(children: [
+                  Image.asset('assets/illustrations/empty_no_shops.png',
+                      height: 150),
+                  Text(
+                      model.filters.activeCount > 0
+                          ? 'No shops match your filters'
+                          : 'No shops near you right now',
+                      style: t.titleMedium),
+                  if (model.filters.activeCount > 0)
+                    TextButton(
+                        onPressed: model.clearFilters,
+                        child: const Text('Clear filters')),
+                ]),
+              ),
+            for (final shop in shops)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ShopCard(shop: shop, onTap: () => model.openShop(shop)),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -227,6 +277,60 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
+/// Banners from the home API (16:9 images). Swipe when there are several.
+class _Banners extends StatefulWidget {
+  const _Banners({required this.banners});
+  final List<HomeBanner> banners;
+
+  @override
+  State<_Banners> createState() => _BannersState();
+}
+
+class _BannersState extends State<_Banners> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final banners = widget.banners;
+    return Column(children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: PageView.builder(
+            itemCount: banners.length,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemBuilder: (_, i) => Image.network(
+              banners[i].image,
+              fit: BoxFit.cover,
+              // Navy box while loading; the built-in banner if it fails.
+              loadingBuilder: (_, child, progress) => progress == null
+                  ? child
+                  : const ColoredBox(color: AppColors.navy),
+              errorBuilder: (_, __, ___) => const _PromoBanner(),
+            ),
+          ),
+        ),
+      ),
+      if (banners.length > 1) ...[
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < banners.length; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: i == _page ? 16 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                  color: i == _page ? AppColors.saffron : AppColors.line,
+                  borderRadius: BorderRadius.circular(3)),
+            ),
+        ]),
+      ],
+    ]);
+  }
+}
+
 class _PromoBanner extends StatelessWidget {
   const _PromoBanner();
 
@@ -285,8 +389,13 @@ class _ShopCard extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.asset('assets/illustrations/shop_storefront.png',
-                  width: 96, height: 84, fit: BoxFit.cover),
+              child: shop.photo == null
+                  ? _storefront()
+                  : Image.network(shop.photo!,
+                      width: 96,
+                      height: 84,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _storefront()),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -299,8 +408,23 @@ class _ShopCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   RatingText(rating: shop.rating, count: shop.ratingCount),
                   const SizedBox(height: 2),
-                  Text('${shop.distanceKm} km · 4–5 days · ${shop.area}',
+                  Text(
+                      [
+                        '${shop.distanceKm} km',
+                        if (shop.deliveryText.isNotEmpty) shop.deliveryText,
+                        if (shop.area.isNotEmpty) shop.area,
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall),
+                  if (shop.startingPrice != null) ...[
+                    const SizedBox(height: 2),
+                    Text('From ${rupees(shop.startingPrice!)} / piece',
+                        style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.navy)),
+                  ],
                   const SizedBox(height: 4),
                   Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -314,14 +438,16 @@ class _ShopCard extends StatelessWidget {
                                   color: AppColors.saffronDk,
                                   fontWeight: FontWeight.w600)),
                         ],
-                        const AssetIcon('verified',
-                            size: 14, color: AppColors.greenText),
-                        const SizedBox(width: 3),
-                        const Text('Verified',
-                            style: TextStyle(
-                                fontSize: 10,
-                                color: AppColors.greenText,
-                                fontWeight: FontWeight.w600)),
+                        if (shop.verified) ...[
+                          const AssetIcon('verified',
+                              size: 14, color: AppColors.greenText),
+                          const SizedBox(width: 3),
+                          const Text('Verified',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.greenText,
+                                  fontWeight: FontWeight.w600)),
+                        ],
                       ]),
                 ],
               ),
@@ -331,4 +457,8 @@ class _ShopCard extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _storefront() =>
+      Image.asset('assets/illustrations/shop_storefront.png',
+          width: 96, height: 84, fit: BoxFit.cover);
 }

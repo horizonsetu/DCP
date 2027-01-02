@@ -13,7 +13,7 @@ import 'saved_addresses_viewmodel.dart';
 
 /// Add or edit one saved address.
 /// New address: POST /customer/addresses (LiveApi.addAddress).
-/// TODO: edit with the API once the update endpoint is shared.
+/// Edit: PUT /customer/addresses/{id} (LiveApi.updateAddress), same body.
 class EditAddressViewModel extends BaseViewModel {
   EditAddressViewModel(EditAddressArgs? args) : original = args?.address {
     final a = original;
@@ -54,6 +54,19 @@ class EditAddressViewModel extends BaseViewModel {
 
   bool get isNew => original == null;
 
+  /// "Make this my default address". Always on (and locked) for the first
+  /// address and for the one that is already the default: another address
+  /// has to be made the default instead.
+  late bool makeDefault = defaultLocked;
+  bool get defaultLocked =>
+      (original?.isDefault ?? false) || AppState.instance.addresses.isEmpty;
+
+  void setMakeDefault(bool value) {
+    if (defaultLocked) return;
+    makeDefault = value;
+    notifyListeners();
+  }
+
   static String _spaced(String m) =>
       m.length == 10 ? '${m.substring(0, 5)} ${m.substring(5)}' : m;
 
@@ -70,7 +83,9 @@ class EditAddressViewModel extends BaseViewModel {
     return digits.length == 10 ? null : 'Enter 10 digits';
   }
 
-  bool get isLive => AppConfig.isLive(LiveApi.addAddress);
+  /// Add: POST /customer/addresses. Edit: PUT /customer/addresses/{id}.
+  bool get isLive =>
+      AppConfig.isLive(isNew ? LiveApi.addAddress : LiveApi.updateAddress);
 
   /// Validates and saves. Returns null when saved (page closed), else the
   /// message to show. A failed form shows its own field errors ('').
@@ -87,8 +102,8 @@ class EditAddressViewModel extends BaseViewModel {
       contactName: contactName.text.trim(),
       mobile: mobile.text.replaceAll(RegExp(r'\D'), ''),
       distanceKm: original?.distanceKm ?? 0.2, // SAMPLE
-      // The first address becomes the default one.
-      isDefault: original?.isDefault ?? state.addresses.isEmpty,
+      // The first address is always the default one.
+      isDefault: makeDefault || state.addresses.isEmpty,
       lat: place.lat,
       lng: place.lng,
       area: place.area,
@@ -96,9 +111,11 @@ class EditAddressViewModel extends BaseViewModel {
       state: place.state,
       pincode: place.pincode,
     );
-    if (isNew && isLive) {
+    if (isLive) {
       setBusy(true);
-      final result = await apiServices.addAddress(address);
+      final result = isNew
+          ? await apiServices.addAddress(address)
+          : await apiServices.updateAddress(address);
       setBusy(false);
       if (result.address == null) return result.error;
       address = result.address!;

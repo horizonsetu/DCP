@@ -132,9 +132,26 @@ class EditAddressView extends StatelessWidget {
                       ),
                     ],
                   ]),
+                  const SizedBox(height: 12),
+                  ShadowCard(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                    child: SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: model.makeDefault,
+                      onChanged:
+                          model.defaultLocked ? null : model.setMakeDefault,
+                      title: const Text('Make this my default address',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                          model.defaultLocked
+                              ? 'Pickups use this address unless you choose another'
+                              : 'Used for pickup and delivery by default',
+                          style: const TextStyle(
+                              fontSize: 10.5, color: AppColors.muted)),
+                    ),
+                  ),
                   const SizedBox(height: 16),
-                  if (!(model.isNew && model.isLive))
-                    const SampleNote('All details are sample.'),
                 ],
               ),
             ),

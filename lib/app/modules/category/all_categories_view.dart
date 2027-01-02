@@ -122,7 +122,7 @@ class _CategoryTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            ClothIcon(category.iconAsset, size: 58),
+            ClothIcon(category.iconAsset, url: category.imageUrl, size: 58),
             const SizedBox(height: 8),
             Text(category.name,
                 maxLines: 1,

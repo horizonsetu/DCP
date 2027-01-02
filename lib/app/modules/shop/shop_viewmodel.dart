@@ -22,9 +22,6 @@ class ShopViewModel extends BaseViewModel {
   int get total =>
       cart.entries.fold(0, (sum, e) => sum + e.key.pricePerPiece * e.value);
 
-  List<String> get categories =>
-      shop.menu.map((e) => e.category).toSet().toList();
-
   /// One more piece, described on the "add cloth" sheet.
   void addPiece(ClothItem item, ClothDetails answers) {
     (details[item] ??= []).add(answers);

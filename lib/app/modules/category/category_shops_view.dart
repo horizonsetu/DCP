@@ -250,7 +250,7 @@ class _CategoryRowState extends State<_CategoryRow> {
                         width: 2.5),
                   ),
                   child: ClothIcon(c.iconAsset,
-                      size: 54, tint: tints[i % tints.length]),
+                      url: c.imageUrl, size: 54, tint: tints[i % tints.length]),
                 ),
                 const SizedBox(height: 6),
                 Text(c.name,

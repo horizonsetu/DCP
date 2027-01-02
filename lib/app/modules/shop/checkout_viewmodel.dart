@@ -111,6 +111,12 @@ class CheckoutViewModel extends BaseViewModel {
     return x != today || todayOpen;
   }
 
+  /// Day the calendar opens on. It must be a day that can be picked: after
+  /// "Now" between 7 and 8 PM, [day] is today but no slot is left today.
+  DateTime get calendarDay => isDayOpen(day)
+      ? day
+      : (todayOpen ? today : DateTime(today.year, today.month, today.day + 1));
+
   /// A slot today is open only if it has not started yet.
   bool isSlotOpen(int h) => day != today || h > _clock.hour;
 

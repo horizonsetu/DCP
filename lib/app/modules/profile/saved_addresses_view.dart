@@ -46,84 +46,102 @@ class SavedAddressesView extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                ShadowCard(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: const MapPreview(height: 140),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                            color: AppColors.navyTint,
-                            borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.navigation_outlined,
-                            size: 20, color: AppColors.navy),
+            child: RefreshIndicator(
+              onRefresh: model.refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                children: [
+                  ShadowCard(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: const MapPreview(height: 140),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Use my current location',
-                                style: TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600)),
-                            Text(model.currentLocation,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 10, color: AppColors.muted)),
-                          ],
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                              color: AppColors.navyTint,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: const Icon(Icons.navigation_outlined,
+                              size: 20, color: AppColors.navy),
                         ),
-                      ),
-                      TextButton(
-                        onPressed: model.useCurrentLocation,
-                        child: const Text('Use GPS',
-                            style: TextStyle(
-                                fontSize: 11,
-                                decoration: TextDecoration.underline,
-                                decorationColor: AppColors.saffronDk)),
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Use my current location',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600)),
+                              Text(model.currentLocation,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 10, color: AppColors.muted)),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: model.useCurrentLocation,
+                          child: const Text('Use GPS',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: AppColors.saffronDk)),
+                        ),
+                      ]),
                     ]),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    const Text('Your addresses',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy)),
+                    const Spacer(),
+                    Text('${list.length} saved',
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.muted)),
                   ]),
-                ),
-                const SizedBox(height: 18),
-                Row(children: [
-                  const Text('Your addresses',
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.navy)),
-                  const Spacer(),
-                  Text('${list.length} saved',
-                      style: const TextStyle(
-                          fontSize: 11, color: AppColors.muted)),
-                ]),
-                const SizedBox(height: 10),
-                if (list.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: SampleNote(
-                        'No saved addresses yet. Tap "Add new" to add one.'),
-                  ),
-                for (final a in list)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _AddressCard(
-                      address: a,
-                      onEdit: () => model.edit(a),
-                      onDelete: () => model.delete(context, a),
+                  const SizedBox(height: 10),
+                  if (list.isEmpty && model.loadError != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Column(children: [
+                        SampleNote(model.loadError!),
+                        TextButton(
+                            onPressed: model.load,
+                            child: const Text('Try again')),
+                      ]),
+                    )
+                  else if (list.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: SampleNote(
+                          'No saved addresses yet. Tap "Add new" to add one.'),
                     ),
-                  ),
-                const SampleNote('Names, numbers and addresses are sample.'),
-              ],
+                  for (final a in list)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _AddressCard(
+                        address: a,
+                        onEdit: () => model.edit(a),
+                        onDelete: () => model.delete(context, a),
+                        onMakeDefault: () => model.makeDefault(context, a),
+                      ),
+                    ),
+                  if (!model.isLive)
+                    const SampleNote(
+                        'Names, numbers and addresses are sample.'),
+                ],
+              ),
             ),
           ),
         ]),
@@ -153,10 +171,14 @@ class SavedAddressesView extends StatelessWidget {
 
 class _AddressCard extends StatelessWidget {
   const _AddressCard(
-      {required this.address, required this.onEdit, required this.onDelete});
+      {required this.address,
+      required this.onEdit,
+      required this.onDelete,
+      required this.onMakeDefault});
   final Address address;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onMakeDefault;
 
   @override
   Widget build(BuildContext context) {
@@ -191,9 +213,10 @@ class _AddressCard extends StatelessWidget {
                     const Tag('Default'),
                   ],
                   const Spacer(),
-                  Text('${a.distanceKm} km',
-                      style: const TextStyle(
-                          fontSize: 10, color: AppColors.muted)),
+                  if (a.distanceKm > 0) // API addresses have no distance
+                    Text('${a.distanceKm} km',
+                        style: const TextStyle(
+                            fontSize: 10, color: AppColors.muted)),
                 ]),
                 const SizedBox(height: 2),
                 Text('${a.contactName} · $phone',
@@ -209,6 +232,16 @@ class _AddressCard extends StatelessWidget {
         const SizedBox(height: 10),
         const Divider(),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          if (!a.isDefault) ...[
+            TextButton.icon(
+              onPressed: onMakeDefault,
+              style: TextButton.styleFrom(foregroundColor: AppColors.greenText),
+              icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+              label:
+                  const Text('Set as default', style: TextStyle(fontSize: 12)),
+            ),
+            const Spacer(),
+          ],
           TextButton.icon(
             onPressed: onEdit,
             style: TextButton.styleFrom(foregroundColor: AppColors.navy),

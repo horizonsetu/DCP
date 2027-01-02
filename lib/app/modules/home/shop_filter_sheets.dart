@@ -426,7 +426,7 @@ class _ClothTypePickerState extends State<_ClothTypePicker> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 8),
                             child: Row(children: [
-                              ClothIcon(c.iconAsset, size: 42),
+                              ClothIcon(c.iconAsset, url: c.imageUrl, size: 42),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Text(c.name,

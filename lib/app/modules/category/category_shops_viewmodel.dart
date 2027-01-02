@@ -2,6 +2,7 @@ import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
+import 'package:dryclean_pe_customer/app/core/services/catalog_state.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:stacked/stacked.dart';
 
@@ -14,10 +15,10 @@ class CategoryShopsViewModel extends BaseViewModel {
 
   ClothCategory category;
 
-  /// TODO: load from the API (shops by category) when AppConfig.useSampleData is false.
-  List<Shop> allShops = Sample.shops;
+  /// Shops and cloth types from the home API (sample until it answers).
+  List<Shop> get allShops => CatalogState.instance.shops;
 
-  List<ClothCategory> get categories => Sample.categories;
+  List<ClothCategory> get categories => CatalogState.instance.categories;
   String get area => Sample.area;
 
   void selectCategory(ClothCategory value) {
@@ -38,9 +39,12 @@ class CategoryShopsViewModel extends BaseViewModel {
   /// App shops that clean the category, sorted by "Recommended"
   /// (SAMPLE score: rating first, then distance — the backend should own this).
   List<Shop> get shops {
+    final list =
+        allShops.where((s) => s.onApp && fromPrice(s) != null).toList();
+    // The server already sends them ranked ("recommended").
+    if (CatalogState.instance.fromServer) return list;
     double score(Shop s) => s.rating * 2 - s.distanceKm * 0.5;
-    return allShops.where((s) => s.onApp && fromPrice(s) != null).toList()
-      ..sort((a, b) => score(b).compareTo(score(a)));
+    return list..sort((a, b) => score(b).compareTo(score(a)));
   }
 
   void openShop(Shop shop) =>

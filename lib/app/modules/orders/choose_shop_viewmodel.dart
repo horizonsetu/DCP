@@ -2,6 +2,7 @@ import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
+import 'package:dryclean_pe_customer/app/core/services/catalog_state.dart';
 import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -49,7 +50,7 @@ class ChooseShopViewModel extends BaseViewModel {
 
   List<ShopOption> _buildOptions() {
     final list = <ShopOption>[];
-    for (final s in Sample.shops) {
+    for (final s in CatalogState.instance.shops) {
       if (s.id == order.shop.id || !s.onApp) continue;
       final items = <ClothItem, int>{};
       for (final e in order.items.entries) {

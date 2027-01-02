@@ -1,9 +1,15 @@
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
+import 'package:dryclean_pe_customer/app/core/model/home_models.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
+import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
+import 'package:dryclean_pe_customer/app/core/services/catalog_state.dart';
+import 'package:dryclean_pe_customer/app_config.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:stacked/stacked.dart';
+
+import '../profile/pin_location_viewmodel.dart';
 
 enum SpeedFilter {
   standard('Standard'),
@@ -65,18 +71,88 @@ class ShopFilters {
 
 class HomeViewModel extends BaseViewModel {
   late ApiServices apiServices = Modular.get<ApiServices>();
+  final _catalog = CatalogState.instance;
 
-  /// All shops near the user. Sample data for now;
-  /// TODO: load from the API (apiServices.getShops) when AppConfig.useSampleData is false.
-  List<Shop> allShops = Sample.shops;
+  bool get isLive => AppConfig.isLive(LiveApi.home);
 
-  String get address => Sample.address;
+  /// Home API failed and there is nothing to show yet.
+  String? loadError;
+
+  /// GET /customer/home (shops, cloth types, banners, default address).
+  /// [quiet]: pull to refresh (no full-screen loader).
+  Future<void> init() async {
+    _catalog.addListener(notifyListeners);
+    AppState.instance.addListener(notifyListeners);
+    if (isLive) await load();
+  }
+
+  Future<void> load({bool quiet = false}) async {
+    final result = await apiServices.getHome(quiet: quiet);
+    if (result.data != null) {
+      loadError = null;
+      _catalog.apply(result.data!);
+    } else if (!_catalog.fromServer) {
+      loadError = result.error;
+    }
+    notifyListeners();
+  }
+
+  /// Pull to refresh. Returns a message when it failed.
+  Future<String?> refresh() async {
+    if (!isLive) return null;
+    await load(quiet: true);
+    return _catalog.fromServer ? null : loadError;
+  }
+
+  /// All shops near the user (sample until the home API answers).
+  List<Shop> get allShops => _catalog.shops;
+
+  /// Real data from the server (hides the SAMPLE tag).
+  bool get fromServer => _catalog.fromServer;
+
+  List<HomeBanner> get banners => _catalog.banners;
+
+  /// Header: the default address (from "default_address" once the home API
+  /// answers; follows the Saved addresses screen after that).
+  Address? get _headerAddress =>
+      _catalog.fromServer ? AppState.instance.defaultAddress : null;
+
+  String get addressLabel =>
+      _headerAddress?.type.label ??
+      (_catalog.fromServer ? 'Add address' : AddressType.home.label);
+
+  String get address {
+    final a = _headerAddress;
+    if (!_catalog.fromServer) return Sample.address;
+    if (a == null) return 'Tap to add your pickup address';
+    // The server's "full_text" while it is still the same address.
+    final server = _catalog.defaultAddress;
+    if (server != null && server.id == a.id && _catalog.addressLine != null) {
+      return _catalog.addressLine!;
+    }
+    return a.fullText;
+  }
+
+  /// Header tap: Saved addresses, or straight to the map when there is none.
+  void openAddresses() {
+    if (_catalog.fromServer && _headerAddress == null) {
+      Modular.to.pushNamed(AppRoutes.pinLocation,
+          arguments: const PinLocationArgs(forNewAddress: true));
+    } else {
+      Modular.to.pushNamed(AppRoutes.savedAddresses);
+    }
+  }
+
+  String get initial {
+    final n = AppState.instance.name.trim();
+    return n.isEmpty ? 'D' : n[0].toUpperCase();
+  }
 
   /// Home shows the first few; "View all" opens the full list.
   static const homeCategoryCount = 5;
   List<ClothCategory> get categories =>
-      Sample.categories.take(homeCategoryCount).toList();
-  bool get hasMoreCategories => Sample.categories.length > homeCategoryCount;
+      _catalog.categories.take(homeCategoryCount).toList();
+  bool get hasMoreCategories => _catalog.categories.length > homeCategoryCount;
 
   /// "What do you want cleaned?" item → shops for that category.
   void openCategory(ClothCategory category) =>
@@ -87,7 +163,7 @@ class HomeViewModel extends BaseViewModel {
   ShopFilters filters = const ShopFilters();
 
   /// Cloth types offered in the Filters sheet.
-  List<ClothCategory> get clothTypes => Sample.categories;
+  List<ClothCategory> get clothTypes => _catalog.categories;
 
   void setFilters(ShopFilters value) {
     filters = value;
@@ -116,11 +192,21 @@ class HomeViewModel extends BaseViewModel {
         .where((s) => s.onApp && filters.matches(s, clothTypes))
         .toList();
 
-    // SAMPLE score: rating matters most, then distance. Your backend should own this.
+    // The server already sends them ranked ("recommended").
+    if (_catalog.fromServer) return list;
+
+    // SAMPLE score: rating matters most, then distance.
     double score(Shop s) => s.rating * 2 - s.distanceKm * 0.5;
     return list..sort((a, b) => score(b).compareTo(score(a)));
   }
 
   void openShop(Shop shop) =>
       Modular.to.pushNamed(AppRoutes.shop, arguments: shop);
+
+  @override
+  void dispose() {
+    _catalog.removeListener(notifyListeners);
+    AppState.instance.removeListener(notifyListeners);
+    super.dispose();
+  }
 }

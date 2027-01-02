@@ -32,70 +32,74 @@ class ProfileView extends StatelessWidget {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          _Header(model: model),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _section('ACCOUNT & PICKUP'),
-                _Group(children: [
-                  _Row(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'My orders',
-                    subtitle: 'Track, rate or report an issue',
-                    onTap: model.openMyOrders,
-                  ),
-                  _Row(
-                    icon: Icons.location_on_outlined,
-                    title: 'Saved addresses',
-                    subtitle: model.addressesText,
-                    onTap: model.openAddresses,
-                  ),
-                ]),
-                _section('HELP & LEGAL'),
-                _Group(children: [
-                  _Row(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    title: 'Help & support',
-                    subtitle:
-                        '${AppConstants.SUPPORT_EMAIL} · ${AppConstants.SUPPORT_PHONE_TEXT}',
-                    onTap: model.openHelp,
-                  ),
-                  _Row(
-                    icon: Icons.shield_outlined,
-                    title: 'Privacy policy',
-                    onTap: () => soon('Privacy policy'),
-                  ),
-                  _Row(
-                    icon: Icons.description_outlined,
-                    title: 'Terms & conditions',
-                    onTap: () => soon('Terms & conditions'),
-                  ),
-                  _Row(
-                    icon: Icons.power_settings_new_rounded,
-                    title: 'Log out',
-                    showChevron: false,
-                    onTap: () => model.logout(context),
-                  ),
-                  _Row(
-                    icon: Icons.close_rounded,
-                    title: 'Delete account',
-                    subtitle: 'Remove your account and data',
-                    titleColor: _red,
-                    iconColor: _red,
-                    onTap: () => model.deleteAccount(context),
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                const SampleNote('DryClean Pe · by HorizonSetu Pvt Ltd'),
-              ],
+      child: RefreshIndicator(
+        onRefresh: model.refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: [
+            _Header(model: model),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _section('ACCOUNT & PICKUP'),
+                  _Group(children: [
+                    _Row(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'My orders',
+                      subtitle: 'Track, rate or report an issue',
+                      onTap: model.openMyOrders,
+                    ),
+                    _Row(
+                      icon: Icons.location_on_outlined,
+                      title: 'Saved addresses',
+                      subtitle: model.addressesText,
+                      onTap: model.openAddresses,
+                    ),
+                  ]),
+                  _section('HELP & LEGAL'),
+                  _Group(children: [
+                    _Row(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      title: 'Help & support',
+                      subtitle:
+                          '${AppConstants.SUPPORT_EMAIL} · ${AppConstants.SUPPORT_PHONE_TEXT}',
+                      onTap: model.openHelp,
+                    ),
+                    _Row(
+                      icon: Icons.shield_outlined,
+                      title: 'Privacy policy',
+                      onTap: () => soon('Privacy policy'),
+                    ),
+                    _Row(
+                      icon: Icons.description_outlined,
+                      title: 'Terms & conditions',
+                      onTap: () => soon('Terms & conditions'),
+                    ),
+                    _Row(
+                      icon: Icons.power_settings_new_rounded,
+                      title: 'Log out',
+                      showChevron: false,
+                      onTap: () => model.logout(context),
+                    ),
+                    _Row(
+                      icon: Icons.close_rounded,
+                      title: 'Delete account',
+                      subtitle: 'Remove your account and data',
+                      titleColor: _red,
+                      iconColor: _red,
+                      onTap: () => model.deleteAccount(context),
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  const SampleNote('DryClean Pe · by HorizonSetu Pvt Ltd'),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -122,6 +126,10 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     final path = model.photoPath;
+    final url = model.avatarUrl;
+    final letter = Text(model.initial,
+        style: const TextStyle(
+            color: AppColors.navy, fontSize: 24, fontWeight: FontWeight.w700));
     return Stack(children: [
       Container(
         margin: const EdgeInsets.only(bottom: _statsOverlap),
@@ -198,11 +206,13 @@ class _Header extends StatelessWidget {
                               fit: BoxFit.cover,
                               width: double.infinity,
                               height: double.infinity)
-                          : Text(model.initial,
-                              style: const TextStyle(
-                                  color: AppColors.navy,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700)),
+                          : url != null
+                              ? Image.network(url,
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                  errorBuilder: (_, __, ___) => letter)
+                              : letter,
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -221,12 +231,16 @@ class _Header extends StatelessWidget {
                             const Icon(Icons.phone_outlined,
                                 size: 14, color: AppColors.saffron),
                             const SizedBox(width: 6),
-                            Text('+91 ${model.phone}',
+                            Text(
+                                model.phone.isEmpty ? '' : '+91 ${model.phone}',
                                 style: const TextStyle(
                                     color: Colors.white, fontSize: 12)),
                           ]),
                           const SizedBox(height: 2),
-                          const Text('Customer · sample profile',
+                          Text(
+                              model.isLive
+                                  ? 'Customer'
+                                  : 'Customer · sample profile',
                               style: TextStyle(
                                   color: Colors.white70, fontSize: 10.5)),
                         ],

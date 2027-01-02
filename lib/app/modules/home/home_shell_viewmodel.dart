@@ -10,7 +10,14 @@ class HomeTabs {
 
   static final current = ValueNotifier<int>(home);
 
-  static void open(int tab) => current.value = tab;
+  /// Goes up on every tab tap, also on the tab already selected (the tabs
+  /// stay alive in an IndexedStack, so e.g. Profile reloads on this).
+  static final opened = ValueNotifier<int>(0);
+
+  static void open(int tab) {
+    current.value = tab;
+    opened.value++;
+  }
 }
 
 class HomeShellViewModel extends BaseViewModel {

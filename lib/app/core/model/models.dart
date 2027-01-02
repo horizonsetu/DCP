@@ -4,22 +4,22 @@ library;
 class ClothItem {
   final String id;
   final String name;
-  final String category; // Men, Women, Ethnic wear, Home items
   final String iconAsset; // assets/icons/clothes/*.png
   final int pricePerPiece; // in rupees (SAMPLE)
   final String note;
   final String unit; // "piece" or "set" → "₹650 / set"
   final ClothQuestions questions; // asked when the customer adds this cloth
+  final String? imageUrl; // API "image" (null = [iconAsset])
 
   const ClothItem({
     required this.id,
     required this.name,
-    required this.category,
     required this.iconAsset,
     required this.pricePerPiece,
     this.note = '',
     this.unit = 'piece',
     this.questions = const ClothQuestions(),
+    this.imageUrl,
   });
 }
 
@@ -87,12 +87,14 @@ class ClothCategory {
   final String iconAsset; // assets/icons/clothes/*.png
   final String unit; // one piece, used in "Prices are per saree"
   final List<String> itemIds; // ClothItem ids in a shop's price list
+  final String? imageUrl; // API "image" (null = [iconAsset])
 
   const ClothCategory({
     required this.name,
     required this.iconAsset,
     required this.unit,
     required this.itemIds,
+    this.imageUrl,
   });
 }
 
@@ -106,8 +108,16 @@ class Shop {
   final bool onApp; // false = "Not on app yet" (call only)
   final bool hasExpress;
   final String phone; // used for shops that are not on the app
-  final String openTill;
+  final String openTill; // hours, e.g. "9 am – 9 pm"
   final List<ClothItem> menu;
+  final String? photo; // image URL (null = app's storefront picture)
+  final String deliveryText; // "4–5 days"
+  final bool verified;
+  final int? startingPrice; // ₹ per piece, "From ₹60"
+  final String city;
+  final bool openForOrders;
+  final bool freePickup;
+  final bool isFavorite;
 
   const Shop({
     required this.id,
@@ -121,6 +131,14 @@ class Shop {
     this.phone = '',
     this.openTill = '',
     this.menu = const [],
+    this.photo,
+    this.deliveryText = '4–5 days',
+    this.verified = true,
+    this.startingPrice,
+    this.city = '',
+    this.openForOrders = true,
+    this.freePickup = true,
+    this.isFavorite = false,
   });
 }
 

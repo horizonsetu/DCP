@@ -31,7 +31,6 @@ class ShopView extends StatelessWidget {
   Widget _build(BuildContext context, ShopViewModel model) {
     final shop = model.shop;
     final t = Theme.of(context).textTheme;
-    final categories = model.categories;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Shop Details')),
@@ -52,12 +51,11 @@ class ShopView extends StatelessWidget {
                 _line(
                     Icons.schedule_rounded,
                     shop.hasExpress
-                        ? '4–5 days · Express in 2 days'
-                        : '4–5 days'),
-                _line(Icons.verified_outlined, 'Verified shop on DryClean Pe',
-                    color: AppColors.greenText),
-                const SizedBox(height: 4),
-                const SampleTag(text: 'sample shop'),
+                        ? '${shop.deliveryText} · Express in 2 days'
+                        : shop.deliveryText),
+                if (shop.verified)
+                  _line(Icons.verified_outlined, 'Verified shop on DryClean Pe',
+                      color: AppColors.greenText),
               ],
             ),
           ),
@@ -81,23 +79,12 @@ class ShopView extends StatelessWidget {
                     title: 'OTP safe',
                     sub: 'every handover')),
           ]),
-          for (final cat in categories) ...[
-            const SizedBox(height: 20),
-            Center(
-              child: Text(cat.toUpperCase(),
-                  style: const TextStyle(
-                      fontSize: 9,
-                      letterSpacing: 1.2,
-                      color: AppColors.muted,
-                      fontWeight: FontWeight.w600)),
-            ),
-            const SizedBox(height: 8),
-            for (final item in shop.menu.where((i) => i.category == cat))
-              _ItemRow(
-                  item: item,
-                  qty: model.cart[item] ?? 0,
-                  onChanged: (q) => _onQty(context, model, item, q)),
-          ],
+          const SizedBox(height: 20),
+          for (final item in shop.menu)
+            _ItemRow(
+                item: item,
+                qty: model.cart[item] ?? 0,
+                onChanged: (q) => _onQty(context, model, item, q)),
         ],
       ),
       bottomNavigationBar: model.count == 0
@@ -171,7 +158,7 @@ class _ItemRow extends StatelessWidget {
           border: Border(bottom: BorderSide(color: AppColors.line))),
       child: Row(
         children: [
-          ClothIcon(item.iconAsset, size: 52),
+          ClothIcon(item.iconAsset, url: item.imageUrl, size: 52),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

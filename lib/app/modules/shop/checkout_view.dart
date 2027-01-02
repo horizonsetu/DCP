@@ -53,7 +53,7 @@ class CheckoutView extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(children: [
-                    ClothIcon(e.key.iconAsset, size: 40),
+                    ClothIcon(e.key.iconAsset, url: e.key.imageUrl, size: 40),
                     const SizedBox(width: 10),
                     Expanded(
                         child: Text(e.key.name,
@@ -166,7 +166,7 @@ class CheckoutView extends StatelessWidget {
   Future<void> _pickDate(BuildContext context, CheckoutViewModel model) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: model.day,
+      initialDate: model.calendarDay,
       firstDate: model.today,
       lastDate: model.lastDay,
       currentDate: model.today,

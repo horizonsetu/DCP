@@ -2,6 +2,8 @@ import 'package:adaptive_dialog/adaptive_dialog.dart';
 import 'package:dryclean_pe_customer/app/core/constants/app_routes.dart';
 import 'package:dryclean_pe_customer/app/core/constants/secure_storage_constants.dart';
 import 'package:dryclean_pe_customer/app/core/helpers/app_utils.dart';
+import 'package:dryclean_pe_customer/app/core/services/catalog_state.dart';
+import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
 import 'package:dryclean_pe_customer/app/core/services/preferences_services.dart';
 import 'package:dryclean_pe_customer/app/core/services/secure_storage_services.dart';
 import 'package:flutter/material.dart';
@@ -35,4 +37,6 @@ Future<void> clearSavedLogin() async {
   await storage.deleteValue(SecureStorageConstants.token);
   await storage.deleteValue(SecureStorageConstants.role);
   Modular.get<PreferencesServices>().clear();
+  CatalogState.instance.reset(); // the next user's home loads fresh
+  AppState.instance.resetProfile();
 }

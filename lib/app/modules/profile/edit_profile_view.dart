@@ -108,7 +108,9 @@ class EditProfileView extends StatelessWidget {
                     ]),
                   ),
                   const SizedBox(height: 14),
-                  const SampleNote('Name, number, email and photo are sample.'),
+                  if (!model.isLive)
+                    const SampleNote(
+                        'Name, number, email and photo are sample.'),
                 ],
               ),
             ),
@@ -117,12 +119,18 @@ class EditProfileView extends StatelessWidget {
       ),
       bottomNavigationBar: SaveBar(
         label: 'Save changes',
-        onTap: () {
-          if (model.save()) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('Profile saved')));
-          }
-        },
+        onTap: model.saving
+            ? null
+            : () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final error = await model.save();
+                if (error == null) {
+                  messenger.showSnackBar(
+                      const SnackBar(content: Text('Profile saved')));
+                } else if (error.isNotEmpty) {
+                  messenger.showSnackBar(SnackBar(content: Text(error)));
+                }
+              },
       ),
     );
   }

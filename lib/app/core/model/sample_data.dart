@@ -185,21 +185,18 @@ class Sample {
   static const _shirt = ClothItem(
       id: 'shirt',
       name: 'Shirt',
-      category: 'Men',
       iconAsset: 'assets/icons/clothes/shirt.png',
       pricePerPiece: 60,
       note: 'Cotton, linen or silk');
   static const _trousers = ClothItem(
       id: 'trousers',
       name: 'Trousers',
-      category: 'Men',
       iconAsset: 'assets/icons/clothes/trousers.png',
       pricePerPiece: 70,
       note: 'Formal or casual');
   static const _suit = ClothItem(
       id: 'suit',
       name: 'Suit (2-piece)',
-      category: 'Men',
       iconAsset: 'assets/icons/clothes/suit.png',
       pricePerPiece: 320,
       note: 'Coat and trousers',
@@ -207,13 +204,11 @@ class Sample {
   static const _jacket = ClothItem(
       id: 'jacket',
       name: 'Jacket',
-      category: 'Men',
       iconAsset: 'assets/icons/clothes/jacket.png',
       pricePerPiece: 250);
   static const _saree = ClothItem(
       id: 'saree',
       name: 'Saree (plain)',
-      category: 'Women',
       iconAsset: 'assets/icons/clothes/saree.png',
       pricePerPiece: 150,
       note: 'Cotton, georgette or chiffon',
@@ -221,7 +216,6 @@ class Sample {
   static const _sareeSilk = ClothItem(
       id: 'saree_silk',
       name: 'Saree (silk / heavy work)',
-      category: 'Women',
       iconAsset: 'assets/icons/clothes/saree.png',
       pricePerPiece: 250,
       note: 'Banarasi, Kanjeevaram, zari',
@@ -229,7 +223,6 @@ class Sample {
   static const _lehenga = ClothItem(
       id: 'lehenga',
       name: 'Lehenga (heavy work)',
-      category: 'Ethnic wear',
       iconAsset: 'assets/icons/clothes/lehenga.png',
       pricePerPiece: 650,
       note: 'Price per set',
@@ -238,21 +231,18 @@ class Sample {
   static const _kurta = ClothItem(
       id: 'kurta',
       name: 'Kurta',
-      category: 'Ethnic wear',
       iconAsset: 'assets/icons/clothes/kurta.png',
       pricePerPiece: 90,
       questions: _kurtaQ);
   static const _blanket = ClothItem(
       id: 'blanket',
       name: 'Blanket',
-      category: 'Home items',
       iconAsset: 'assets/icons/clothes/blanket.png',
       pricePerPiece: 300,
       questions: _homeQ);
   static const _curtains = ClothItem(
       id: 'curtains',
       name: 'Curtains (per panel)',
-      category: 'Home items',
       iconAsset: 'assets/icons/clothes/curtains.png',
       pricePerPiece: 180,
       questions: _homeQ);

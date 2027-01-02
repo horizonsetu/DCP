@@ -10,7 +10,10 @@ import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dryclean_pe_customer/app/components/common.dart';
+import 'package:dryclean_pe_customer/app/core/model/home_models.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
+import 'package:dryclean_pe_customer/app/core/model/profile_models.dart';
 import 'package:dryclean_pe_customer/app/core/model/sample_data.dart';
 import 'package:dryclean_pe_customer/app/modules/shop/checkout_viewmodel.dart';
 import 'package:dryclean_pe_customer/app/modules/home/home_viewmodel.dart';
@@ -19,6 +22,9 @@ import 'package:dryclean_pe_customer/app/modules/partner/partner_widgets.dart';
 import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
 import 'package:dryclean_pe_customer/app/core/helpers/api_loader.dart';
 import 'package:dryclean_pe_customer/app/core/services/api_services.dart';
+import 'package:dryclean_pe_customer/app/core/services/catalog_state.dart';
+import 'package:dryclean_pe_customer/app/core/services/app_state.dart';
+import 'package:dryclean_pe_customer/app_config.dart';
 import 'package:dryclean_pe_customer/app/core/services/places_service.dart';
 import 'package:dryclean_pe_customer/main.dart';
 
@@ -78,8 +84,118 @@ final otpSent = FakeApi({
       ),
 });
 
+/// Trimmed copy of the real GET /customer/home response.
+final homeJson = <String, dynamic>{
+  'default_address': {
+    'id': 2,
+    'label': 'home',
+    'contact_name': 'Aarav Sharma',
+    'contact_phone': '9876543210',
+    'flat': 'Flat 12, 2nd floor',
+    'building': 'Green Residency',
+    'landmark': 'Near park gate',
+    'map_address': 'Block B, Okhla Vihar, Jamia Nagar',
+    'area': 'Okhla Vihar',
+    'city': 'New Delhi',
+    'state': 'Delhi',
+    'pincode': '110025',
+    'lat': 28.559,
+    'lng': 77.2935,
+    'is_default': true,
+    'full_text': 'Flat 12, 2nd floor, Green Residency, Block B, Okhla Vihar, '
+        'Jamia Nagar, New Delhi, 110025',
+  },
+  'addresses_count': 1,
+  'banners': [
+    {
+      'key': 'home',
+      'image': 'https://app.drycleanpe.com/storage/uploads/banner/b.png',
+      'updated_at': '2027-01-02T19:18:24+05:30',
+    }
+  ],
+  'categories': [
+    {
+      'id': 1,
+      'name': 'Shirt',
+      'icon': null, // not used: the picture is "image"
+      'image': 'https://app.drycleanpe.com/storage/uploads/cloth/shirt.png',
+    },
+    {'id': 10, 'name': 'Saree (plain)', 'icon': null, 'image': null},
+    {'id': 15, 'name': 'Curtain (per panel)', 'icon': null, 'image': null},
+  ],
+  'shops': {
+    'count': 7,
+    'data': [
+      {
+        'id': 1,
+        'name': 'Shree Dry Cleaners',
+        'photo': null,
+        'on_app': true,
+        'starting_price': 60,
+        'phone': '9811155501',
+        'area': 'Okhla Vihar',
+        'city': 'New Delhi',
+        'rating': 4.7,
+        'rating_count': 212,
+        'distance_km': 0.4,
+        'delivery_text': '4–5 days',
+        'express': true,
+        'verified': true,
+        'hours': '9 am – 9 pm',
+        'open_for_orders': true,
+        'free_pickup': true,
+        'from_price': null,
+        'is_favorite': false,
+        'categories': ['Shirt', 'Saree (plain)', 'Curtain (per panel)'],
+      },
+      {
+        'id': 9,
+        'name': "Rahul's Shop",
+        'photo': null,
+        'on_app': true,
+        'starting_price': 60,
+        'area': 'Devika Tower',
+        'city': 'New Delhi',
+        'rating': null,
+        'rating_count': 0,
+        'distance_km': 601.7,
+        'delivery_text': '4–5 days',
+        'express': true,
+        'verified': true,
+        'hours': '10 am – 10 pm',
+        'categories': ['Curtain (per panel)', 'Shirt'],
+      },
+      {
+        'id': 7,
+        'name': 'Gupta Dry Clean',
+        'on_app': false,
+        'starting_price': null,
+        'phone': '9811155515',
+        'area': 'Near Batla House Chowk',
+        'rating': null,
+        'rating_count': 0,
+        'distance_km': 0.2,
+        'delivery_text': null,
+        'express': false,
+        'verified': false,
+        'categories': [],
+      },
+    ],
+  },
+};
+
 void main() {
+  tearDown(() => AppConfig.debugLiveApis = null);
+
   setUp(() {
+    // Home stays on sample data unless a test turns it on.
+    AppConfig.debugLiveApis = {
+      LiveApi.sendOtp,
+      LiveApi.verifyOtp,
+      LiveApi.addAddress,
+    };
+    CatalogState.instance.reset();
+    AppState.instance.resetProfile();
     ApiServices.debugHttpAdapter = otpSent;
     // No stored token → splash routes to login.
     FlutterSecureStorage.setMockInitialValues({});
@@ -604,6 +720,15 @@ void main() {
       expect(m.day, DateTime(2026, 12, 22));
       expect(m.hour, 10);
     });
+
+    test('"Now" at 7:30 PM: calendar still opens on a day that can be picked',
+        () {
+      final m = at(DateTime(2026, 12, 21, 19, 30))..pickNow();
+      expect(m.isNow, isTrue);
+      expect(m.day, DateTime(2026, 12, 21)); // today, but no slot left
+      expect(m.calendarDay, DateTime(2026, 12, 22));
+      expect(m.isDayOpen(m.calendarDay), isTrue);
+    });
   });
 
   test('Home filters', () {
@@ -729,6 +854,32 @@ void main() {
       state: 'Delhi',
       pincode: '110025',
     );
+
+    test('edit: PUT /customer/addresses/{id} with the same body', () async {
+      final edited = Address.fromApiJson(
+          {...address.toApiJson(), 'id': 2, 'flat': 'Flat 14'});
+      final api = FakeApi({
+        '/customer/addresses/2': (
+          200,
+          <String, dynamic>{'id': 2, ...edited.toApiJson()}
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices().updateAddress(edited);
+
+      final req = api.calls.single;
+      expect(req.method, 'PUT');
+      expect(req.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/customer/addresses/2');
+      expect(req.data, edited.toApiJson());
+      expect((r.address?.id, r.address?.flat, r.error), ('2', 'Flat 14', null));
+
+      // Answer without a body: what was sent is kept.
+      ApiServices.debugHttpAdapter =
+          FakeApi({'/customer/addresses/2': (200, <String, dynamic>{})});
+      final r2 = await ApiServices().updateAddress(edited);
+      expect((r2.address?.id, r2.address?.flat), ('2', 'Flat 14'));
+    });
 
     // Bearer header after login: checked in the customer flow test.
     test('posts the Postman body', () async {
@@ -895,6 +1046,448 @@ void main() {
       PlacesService.debugHeaders = null; // no channel in tests = no key
       expect(await PlacesService.instance.autocomplete('nehru'), isEmpty);
       expect(api.calls, isEmpty);
+    });
+  });
+
+  group('Saved addresses API', () {
+    test('GET reads the "data" list; one stays the default', () async {
+      final api = FakeApi({
+        '/customer/addresses': (
+          200,
+          {
+            'data': [
+              {...homeJson['default_address'] as Map<String, dynamic>},
+              {
+                'id': 5,
+                'label': 'work',
+                'flat': 'Office 7',
+                'map_address': 'Nehru Place',
+                'is_default': false,
+              },
+            ]
+          }
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices().getAddresses();
+
+      expect(api.calls.single.method, 'GET');
+      expect(api.calls.single.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/customer/addresses');
+      final list = r.addresses!;
+      expect([
+        for (final a in list) (a.id, a.type, a.isDefault)
+      ], [
+        ('2', AddressType.home, true),
+        ('5', AddressType.work, false),
+      ]);
+      expect((list.first.flat, list.first.pincode, list.first.lat),
+          ('Flat 12, 2nd floor', '110025', 28.559));
+
+      AppState.instance.replaceAddresses(list);
+      expect(AppState.instance.addresses.length, 2);
+      expect(AppState.instance.defaultAddress?.id, '2');
+
+      // None marked default: the first one becomes it.
+      AppState.instance.replaceAddresses([list.last]);
+      expect(AppState.instance.defaultAddress?.id, '5');
+      AppState.instance.resetAddresses();
+    });
+
+    test('saving a default address makes the others non-default', () {
+      final state = AppState.instance;
+      state.replaceAddresses([
+        Address.fromApiJson({'id': 2, 'label': 'home', 'is_default': true}),
+        Address.fromApiJson({'id': 5, 'label': 'work', 'is_default': false}),
+      ]);
+      state.saveAddress(state.addresses.last.copyWith(isDefault: true));
+      expect([for (final a in state.addresses) (a.id, a.isDefault)],
+          [('2', false), ('5', true)]);
+      expect(state.defaultAddress?.id, '5');
+      // The set-as-default call sends the same body with is_default true.
+      expect(state.defaultAddress!.toApiJson()['is_default'], true);
+      state.resetAddresses();
+    });
+
+    test('401 gives the message and no list', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/customer/addresses': (401, {'message': 'Unauthenticated.'}),
+      });
+      final r = await ApiServices().getAddresses();
+      expect((r.addresses, r.error), (null, 'Unauthenticated.'));
+    });
+
+    test('DELETE /customer/addresses/{id}', () async {
+      final api = FakeApi({
+        '/customer/addresses/2': (200, {'message': 'Address deleted'})
+      });
+      ApiServices.debugHttpAdapter = api;
+      expect(await ApiServices().deleteAddress('2'),
+          (ok: true, message: 'Address deleted'));
+      expect(api.calls.single.method, 'DELETE');
+      expect(api.calls.single.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/customer/addresses/2');
+
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/customer/addresses/9': (404, {'message': 'Address not found.'}),
+      });
+      expect(await ApiServices().deleteAddress('9'),
+          (ok: false, message: 'Address not found.'));
+    });
+  });
+
+  group('Profile API', () {
+    test('reads name, phone and counts; missing values are empty or 0', () {
+      final p = CustomerProfile.fromJson({
+        'id': 2,
+        'name': 'Ramesh Gupta',
+        'phone': '9811155501',
+        'email': null,
+        'avatar': null,
+        'stats': {'orders_done': 3, 'saved_addresses': 1},
+      });
+      expect((p.id, p.name, p.phone, p.email, p.avatar),
+          (2, 'Ramesh Gupta', '9811155501', '', null));
+      expect((p.ordersDone, p.savedAddresses, p.ratingsGiven), (3, 1, 0));
+
+      final empty = CustomerProfile.fromJson({});
+      expect((empty.name, empty.phone, empty.ordersDone), ('', '', 0));
+    });
+
+    test('PUT sends name and email; stats are kept', () async {
+      final api = FakeApi({
+        '/customer/profile': (
+          200,
+          {
+            'id': 2,
+            'name': 'Aarav Sharma',
+            'phone': '9811155501',
+            'email': 'aarav@example.com',
+            'avatar': null
+          }
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices()
+          .updateProfile(name: 'Aarav Sharma', email: 'aarav@example.com');
+
+      final req = api.calls.single;
+      expect(req.method, 'PUT');
+      expect(req.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/customer/profile');
+      expect(req.data, {'name': 'Aarav Sharma', 'email': 'aarav@example.com'});
+      expect((r.profile?.name, r.profile?.email, r.error),
+          ('Aarav Sharma', 'aarav@example.com', null));
+
+      // The answer has no "stats": the counts from GET stay.
+      AppState.instance.applyProfile(const CustomerProfile(
+          name: 'Ramesh Gupta', ordersDone: 4, savedAddresses: 2));
+      AppState.instance.applyProfile(r.profile!);
+      final p = AppState.instance.profile!;
+      expect((p.name, p.ordersDone, p.savedAddresses), ('Aarav Sharma', 4, 2));
+      expect(AppState.instance.name, 'Aarav Sharma');
+    });
+
+    test('empty email is sent as null; 422 gives the message', () async {
+      final api = FakeApi({
+        '/customer/profile': (
+          422,
+          {
+            'message': 'The name field is required.',
+            'errors': {
+              'name': ['The name field is required.']
+            }
+          }
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices().updateProfile(name: 'A', email: '');
+      expect(api.calls.single.data, {'name': 'A', 'email': null});
+      expect((r.profile, r.error), (null, 'The name field is required.'));
+    });
+  });
+
+  group('Home API', () {
+    test('reads address, banner, cloth types and shops (prices ₹0)', () {
+      final h = HomeData.fromJson(homeJson);
+      expect(h.addressLine, startsWith('Flat 12, 2nd floor'));
+      expect(h.defaultAddress!.type, AddressType.home);
+      expect(h.defaultAddress!.pincode, '110025');
+      expect(h.banners.single.image, endsWith('/banner/b.png'));
+      expect(h.shopCount, 7);
+
+      expect([for (final c in h.categories) c.name],
+          ['Shirt', 'Saree (plain)', 'Curtain (per panel)']);
+      final curtain = h.categories.last;
+      expect(curtain.unit, 'panel');
+      expect(curtain.imageUrl, isNull); // "image": null → no picture
+      expect(curtain.iconAsset, isEmpty);
+      final shirt = h.categories.first;
+      expect(shirt.imageUrl, endsWith('/cloth/shirt.png'));
+      expect(shirt.iconAsset, isEmpty); // no local icon
+      expect(h.categories[1].unit, 'saree');
+
+      final shree = h.shops.first;
+      expect(shree.id, '1');
+      expect((shree.rating, shree.ratingCount), (4.7, 212));
+      expect(shree.startingPrice, 60);
+      expect(shree.deliveryText, '4–5 days');
+      expect(shree.openTill, '9 am – 9 pm');
+      expect(shree.photo, isNull);
+      expect([for (final i in shree.menu) i.name],
+          ['Shirt', 'Saree (plain)', 'Curtain (per panel)']);
+      expect(shree.menu.every((i) => i.pricePerPiece == 0), isTrue);
+      // Menu item ids match the cloth types (filters, category pages).
+      expect(shree.menu.last.id, curtain.itemIds.single);
+      // Shop items use the cloth type's picture too.
+      expect(shree.menu.first.imageUrl, shirt.imageUrl);
+      expect(shree.menu.last.imageUrl, isNull);
+
+      final rahul = h.shops[1];
+      expect((rahul.rating, rahul.ratingCount), (0.0, 0)); // null rating
+
+      final gupta = h.shops.last;
+      expect(gupta.onApp, isFalse);
+      expect(gupta.verified, isFalse);
+      expect(gupta.deliveryText, '');
+      expect(gupta.menu, isEmpty);
+    });
+
+    test('GET /customer/home with the Bearer token path', () async {
+      final api = FakeApi({'/customer/home': (200, homeJson)});
+      ApiServices.debugHttpAdapter = api;
+      final r = await ApiServices().getHome();
+      expect(r.error, isNull);
+      expect(r.data!.shops.length, 3);
+      final req = api.calls.single;
+      expect(req.method, 'GET');
+      expect(req.uri.toString(),
+          'https://app.drycleanpe.com/api/v1/customer/home');
+    });
+
+    test('error: server message, no data', () async {
+      ApiServices.debugHttpAdapter = FakeApi({
+        '/customer/home': (
+          401,
+          <String, dynamic>{'message': 'Unauthenticated.'}
+        ),
+      });
+      final r = await ApiServices().getHome();
+      expect(r.data, isNull);
+      expect(r.error, 'Unauthenticated.');
+    });
+
+    testWidgets('Home shows the server shops, banner and address',
+        (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = (details) {
+        final e = details.exceptionAsString();
+        // Overflow, and network pictures (no internet in widget tests).
+        if (e.contains('RenderFlex overflowed') ||
+            details.exception is NetworkImageLoadException) {
+          return;
+        }
+        originalOnError?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = originalOnError);
+
+      AppConfig.debugLiveApis = {
+        LiveApi.sendOtp,
+        LiveApi.verifyOtp,
+        LiveApi.home,
+        LiveApi.profile,
+        LiveApi.addresses,
+        LiveApi.updateAddress,
+        LiveApi.deleteAddress,
+      };
+      final api = FakeApi({
+        ...otpSent.routes,
+        '/customer/home': (200, homeJson),
+        '/customer/addresses': (
+          200,
+          {
+            'data': [homeJson['default_address']]
+          }
+        ),
+        '/customer/profile': (
+          200,
+          {
+            'id': 2,
+            'name': 'Ramesh Gupta',
+            'phone': '9811155501',
+            'email': null,
+            'avatar': null,
+            'stats': {
+              'orders_done': 0,
+              'saved_addresses': 1,
+              'ratings_given': null
+            }
+          }
+        ),
+      });
+      ApiServices.debugHttpAdapter = api;
+
+      Future<void> waitFor(Finder f) async {
+        for (var i = 0; i < 40 && f.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await tester.pumpWidget(const DryCleanPeApp());
+      await waitFor(find.text('Get OTP'));
+      await tester.enterText(find.byType(TextField), '9898909090');
+      await tester.pump();
+      await tester.tap(find.text('Get OTP'));
+      await waitFor(find.text('Verify & continue'));
+      await tester.enterText(find.byType(TextField), '123456');
+      await tester.pump();
+      await tester.tap(find.text('Verify & continue'));
+      await waitFor(find.text("Rahul's Shop"));
+
+      final home =
+          api.calls.where((c) => c.uri.path == '/api/v1/customer/home');
+      expect(home, isNotEmpty);
+      expect(home.last.headers['Authorization'], 'Bearer 3|testtoken');
+
+      // Header: server address; banner from the API.
+      expect(find.textContaining('Flat 12, 2nd floor'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w is Image &&
+              w.image is NetworkImage &&
+              (w.image as NetworkImage).url.endsWith('/banner/b.png')),
+          findsOneWidget);
+      // Only shops on the app, in the server's order; no SAMPLE tag.
+      expect(find.text('2 dry cleaners near you '), findsOneWidget);
+      expect(find.text('Gupta Dry Clean'), findsNothing);
+      expect(find.byType(SampleTag), findsNothing);
+      expect(
+          tester.getTopLeft(find.text('Shree Dry Cleaners')).dy <
+              tester.getTopLeft(find.text("Rahul's Shop")).dy,
+          isTrue);
+      expect(
+          find.text('New'), findsNothing); // Rahul's Shop: no ratings, no tag
+      expect(find.text('From ₹60 / piece'), findsNWidgets(2));
+      // Cloth types from the API, with the "image" picture.
+      expect(find.text('Curtain (per panel)'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w is Image &&
+              w.image is NetworkImage &&
+              (w.image as NetworkImage).url.endsWith('/cloth/shirt.png')),
+          findsOneWidget);
+      // "image": null (Saree, Curtain): empty circle, no local icon.
+      final circles = find.byType(ClothIcon);
+      expect(circles, findsNWidgets(3));
+      expect(
+          find.descendant(
+              of: circles,
+              matching: find.byWidgetPredicate(
+                  (w) => w is Image && w.image is AssetImage)),
+          findsNothing);
+
+      // Profile tab: only the profile API's values (no sample data).
+      int profileCalls() => api.calls
+          .where((c) => c.uri.path == '/api/v1/customer/profile')
+          .length;
+      expect(profileCalls(), 0); // not loaded until the tab is opened
+      await tester.tap(find.text('Profile').last);
+      await waitFor(find.text('Ramesh Gupta'));
+      expect(profileCalls(), 1);
+      // Tapping Profile again (already open) reloads it too.
+      await tester.tap(find.text('Profile').last);
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(profileCalls(), 2);
+      expect(find.text('Ramesh Gupta'), findsOneWidget);
+      expect(find.text('+91 98111 55501'), findsOneWidget);
+      expect(find.text('Customer'), findsOneWidget);
+      expect(find.text('1 address saved'), findsOneWidget);
+      Finder stat(String label) => find
+          .ancestor(of: find.text(label), matching: find.byType(Column))
+          .first;
+      for (final (label, value) in [
+        ('Orders done', '0'),
+        ('Saved addresses', '1'),
+        ('Ratings given', '0'),
+      ]) {
+        expect(find.descendant(of: stat(label), matching: find.text(value)),
+            findsOneWidget);
+      }
+      await tester.tap(find.text('Home').last);
+      await tester.pumpAndSettle();
+      // Back to Profile: called again.
+      await tester.tap(find.text('Profile').last);
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(profileCalls(), 3);
+      await tester.tap(find.text('Home').last);
+      await tester.pumpAndSettle();
+
+      // Header → Saved addresses: only the server's default address.
+      expect(AppState.instance.defaultAddress?.id, '2');
+      await tester.tap(find.textContaining('Flat 12, 2nd floor'));
+      await waitFor(find.text('Saved addresses'));
+      expect(find.text('Saved addresses'), findsOneWidget);
+      expect(find.textContaining('Green Residency'), findsWidgets);
+      expect(find.textContaining('Office 304'), findsNothing);
+      expect(api.calls.any((c) => c.uri.path == '/api/v1/customer/addresses'),
+          isTrue);
+      expect(find.text('1 saved'), findsOneWidget);
+
+      // Edit → change the landmark → Save: PUT /customer/addresses/2.
+      api.routes['/customer/addresses/2'] = (RequestOptions o) => (
+            200,
+            <String, dynamic>{'id': 2, ...(o.data as Map<String, dynamic>)}
+          );
+      for (var i = 0; i < 40 && ApiLoader.openCalls > 0; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit').first);
+      await waitFor(find.text('Edit address'));
+      await tester.enterText(
+          find.widgetWithText(TextFormField, 'Near park gate'), 'Opp. metro');
+      await tester.tap(find.text('Save address'));
+      await waitFor(find.text('Saved addresses'));
+      final put = api.calls.where((c) => c.method == 'PUT').single;
+      expect(put.uri.path, '/api/v1/customer/addresses/2');
+      expect((put.data as Map)['landmark'], 'Opp. metro');
+      expect((put.data as Map)['flat'], 'Flat 12, 2nd floor');
+      expect(find.textContaining('opp. metro'), findsOneWidget);
+
+      // Delete → confirm → DELETE call; the reloaded list is empty.
+      api.routes['/customer/addresses/2'] =
+          (200, {'message': 'Address deleted'});
+      api.routes['/customer/addresses'] = (200, {'data': []});
+      for (var i = 0; i < 40 && ApiLoader.openCalls > 0; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Delete').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete Home address?'), findsOneWidget);
+      await tester.tap(find.text('DELETE')); // Material dialog: caps
+      await waitFor(find.text('0 saved'));
+      final del = api.calls.where((c) => c.method == 'DELETE');
+      expect(del.single.uri.path, '/api/v1/customer/addresses/2');
+      expect(find.text('0 saved'), findsOneWidget);
+      expect(find.text('Address deleted'), findsOneWidget); // server message
+
+      await tester.pumpWidget(const SizedBox());
     });
   });
 }

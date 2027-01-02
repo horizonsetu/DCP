@@ -108,13 +108,17 @@ class InfoBox extends StatelessWidget {
 }
 
 /// Cloth icon inside a tinted circle (64 dp circle, 48 dp icon) as in the designs.
+/// [url]: picture from the API ("image"). [asset]: local picture (sample
+/// data). Empty [asset] and no [url] (API "image": null): empty circle.
 class ClothIcon extends StatelessWidget {
   const ClothIcon(this.asset,
       {super.key,
+      this.url,
       this.size = 56,
       this.tint = AppColors.navyTint,
       this.selected = false});
   final String asset;
+  final String? url;
   final double size;
   final Color tint;
   final bool selected;
@@ -131,8 +135,23 @@ class ClothIcon extends StatelessWidget {
             selected ? Border.all(color: AppColors.saffron, width: 2.5) : null,
       ),
       alignment: Alignment.center,
-      child: Image.asset(asset, width: size * 0.62, height: size * 0.62),
+      child: _image(),
     );
+  }
+
+  Widget _image() {
+    final box = SizedBox.square(dimension: size * 0.62);
+    final local = asset.isEmpty
+        ? box
+        : Image.asset(asset, width: size * 0.62, height: size * 0.62);
+    final u = url;
+    if (u == null || u.isEmpty) return local;
+    return Image.network(u,
+        width: size * 0.62,
+        height: size * 0.62,
+        fit: BoxFit.contain,
+        loadingBuilder: (_, child, progress) => progress == null ? child : box,
+        errorBuilder: (_, __, ___) => box);
   }
 }
 
@@ -232,6 +251,8 @@ class RatingText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // No ratings yet (API rating null → 0): show nothing.
+    if (count == 0 && rating == 0) return const SizedBox.shrink();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

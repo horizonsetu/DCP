@@ -13,6 +13,12 @@ enum LiveApi {
   sendOtp, // POST /auth/otp/send
   verifyOtp, // POST /auth/otp/verify
   addAddress, // POST /customer/addresses
+  addresses, // GET /customer/addresses
+  updateAddress, // PUT /customer/addresses/{id}
+  deleteAddress, // DELETE /customer/addresses/{id}
+  home, // GET /customer/home
+  profile, // GET /customer/profile
+  updateProfile, // PUT /customer/profile
 }
 
 class AppConfig {
@@ -31,10 +37,21 @@ class AppConfig {
     LiveApi.sendOtp,
     LiveApi.verifyOtp,
     LiveApi.addAddress,
+    LiveApi.addresses,
+    LiveApi.updateAddress,
+    LiveApi.deleteAddress,
+    LiveApi.home,
+    LiveApi.profile,
+    LiveApi.updateProfile,
   };
 
+  /// Tests only: use these instead of [liveApis] (null = normal).
+  @visibleForTesting
+  static Set<LiveApi>? debugLiveApis;
+
   /// True → call the server for [api]; false → use sample data.
-  static bool isLive(LiveApi api) => !useSampleData || liveApis.contains(api);
+  static bool isLive(LiveApi api) =>
+      !useSampleData || (debugLiveApis ?? liveApis).contains(api);
 
   static const String supportEmail = 'support@drycleanpe.com'; // TODO: confirm
 

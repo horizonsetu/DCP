@@ -23,7 +23,9 @@ import 'package:dryclean_pe_customer/app/core/constants/secure_storage_constants
 import 'package:dryclean_pe_customer/app/core/helpers/api_loader.dart';
 import 'package:dryclean_pe_customer/app/core/helpers/ui_helpers.dart';
 import 'package:dryclean_pe_customer/app/core/model/auth_models.dart';
+import 'package:dryclean_pe_customer/app/core/model/home_models.dart';
 import 'package:dryclean_pe_customer/app/core/model/models.dart';
+import 'package:dryclean_pe_customer/app/core/model/profile_models.dart';
 import 'package:dryclean_pe_customer/app/core/services/preferences_services.dart';
 import 'package:dryclean_pe_customer/app/core/services/secure_storage_services.dart';
 import 'package:dryclean_pe_customer/app_config.dart';
@@ -317,18 +319,143 @@ class ApiServices {
   }
 
   // ---------------------------------------------------------------------------
+  // Customer home (Bearer token added by apiConfig)
+  // ---------------------------------------------------------------------------
+
+  /// GET /customer/home: default address, banners, cloth types and shops.
+  /// [quiet]: no full-screen loader (pull to refresh shows its own).
+  Future<({HomeData? data, String? error})> getHome(
+      {bool quiet = false}) async {
+    try {
+      await apiConfig();
+      final respons = await client.get('$endPoint/customer/home',
+          options: Options(extra: {if (quiet) 'loader': false}));
+      final body = respons.data;
+      if (body is! Map) {
+        return (data: null, error: AppConstants.SOMETHING_WENT_WRONG);
+      }
+      return (data: HomeData.fromJson(body), error: null);
+    } on DioException catch (e) {
+      debugPrint(e.toString());
+      UIHelper.showApiErrorDialog(m_context, e); // 5xx only
+      return (data: null, error: errorMessage(e));
+    }
+  }
+
+  /// GET /customer/profile: name, phone, email, avatar and the 3 counts.
+  /// [quiet]: no full-screen loader (e.g. coming back to the tab).
+  Future<({CustomerProfile? profile, String? error})> getProfile(
+      {bool quiet = false}) async {
+    try {
+      await apiConfig();
+      final respons = await client.get('$endPoint/customer/profile',
+          options: Options(extra: {if (quiet) 'loader': false}));
+      final body = respons.data;
+      if (body is! Map) {
+        return (profile: null, error: AppConstants.SOMETHING_WENT_WRONG);
+      }
+      // Either the profile itself or wrapped in "data".
+      final json = body['data'] is Map ? body['data'] as Map : body;
+      return (profile: CustomerProfile.fromJson(json), error: null);
+    } on DioException catch (e) {
+      debugPrint(e.toString());
+      UIHelper.showApiErrorDialog(m_context, e); // 5xx only
+      return (profile: null, error: errorMessage(e));
+    }
+  }
+
+  /// PUT /customer/profile  {"name": "...", "email": "..." (null = none)}.
+  /// Answers with the saved profile (no "stats").
+  Future<({CustomerProfile? profile, String? error})> updateProfile(
+      {required String name, required String email}) async {
+    try {
+      await apiConfig();
+      final respons = await client.put('$endPoint/customer/profile',
+          data: {'name': name, 'email': email.isEmpty ? null : email});
+      final body = respons.data;
+      if (body is! Map) {
+        return (profile: null, error: AppConstants.SOMETHING_WENT_WRONG);
+      }
+      final json = body['data'] is Map ? body['data'] as Map : body;
+      return (profile: CustomerProfile.fromJson(json), error: null);
+    } on DioException catch (e) {
+      debugPrint(e.toString());
+      UIHelper.showApiErrorDialog(m_context, e); // 5xx only
+      return (profile: null, error: errorMessage(e));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Customer addresses (Bearer token added by apiConfig)
   // ---------------------------------------------------------------------------
+
+  /// GET /customer/addresses → {"data": [address, ...]}.
+  /// [quiet]: no full-screen loader (pull to refresh, list already shown).
+  Future<({List<Address>? addresses, String? error})> getAddresses(
+      {bool quiet = false}) async {
+    try {
+      await apiConfig();
+      final respons = await client.get('$endPoint/customer/addresses',
+          options: Options(extra: {if (quiet) 'loader': false}));
+      final body = respons.data;
+      final list = body is Map ? body['data'] : body;
+      if (list is! List) {
+        return (addresses: null, error: AppConstants.SOMETHING_WENT_WRONG);
+      }
+      return (
+        addresses: [
+          for (final a in list)
+            if (a is Map) Address.fromApiJson(a),
+        ],
+        error: null,
+      );
+    } on DioException catch (e) {
+      debugPrint(e.toString());
+      UIHelper.showApiErrorDialog(m_context, e); // 5xx only
+      return (addresses: null, error: errorMessage(e));
+    }
+  }
+
+  /// DELETE /customer/addresses/{id}.
+  /// 200 {"message": "Address deleted"} (any 2xx = deleted).
+  /// Returns whether it was deleted and the message to show.
+  Future<({bool ok, String message})> deleteAddress(String id) async {
+    try {
+      await apiConfig();
+      final respons = await client.delete('$endPoint/customer/addresses/$id');
+      final body = respons.data;
+      final message = body is Map ? body['message']?.toString().trim() : null;
+      return (
+        ok: true,
+        message:
+            (message == null || message.isEmpty) ? 'Address deleted' : message,
+      );
+    } on DioException catch (e) {
+      debugPrint(e.toString());
+      UIHelper.showApiErrorDialog(m_context, e); // 5xx only
+      return (ok: false, message: errorMessage(e));
+    }
+  }
 
   /// POST /customer/addresses  (body: [Address.toApiJson]).
   /// 201 Created → the body is the saved address: {"id": 2, "label": ...}.
   /// Returns the saved address (with the server's id), or the error message.
-  Future<({Address? address, String? error})> addAddress(
-      Address address) async {
+  Future<({Address? address, String? error})> addAddress(Address address) =>
+      _sendAddress(address, update: false);
+
+  /// PUT /customer/addresses/{id}: same body as [addAddress]. Returns the
+  /// saved address (fields missing in the answer are kept from [address]).
+  Future<({Address? address, String? error})> updateAddress(Address address) =>
+      _sendAddress(address, update: true);
+
+  Future<({Address? address, String? error})> _sendAddress(Address address,
+      {required bool update}) async {
     try {
       await apiConfig();
-      final respons = await client.post('$endPoint/customer/addresses',
-          data: address.toApiJson());
+      final url = '$endPoint/customer/addresses';
+      final respons = update
+          ? await client.put('$url/${address.id}', data: address.toApiJson())
+          : await client.post(url, data: address.toApiJson());
       final body = respons.data;
       // The body is the address; inside data / address only as a fallback.
       Map? json;
